@@ -43,6 +43,8 @@ impl Fft {
 
     /// In-place transform of one line. The inverse is unnormalized (callers
     /// fold the 1/N² into their spectra).
+    #[cfg_attr(target_os = "none", unsafe(link_section = ".rwtext.fft_line"))]
+    #[inline(never)]
     pub fn line(&self, x: &mut [C; N], inverse: bool) {
         for (i, &j) in self.rev.iter().enumerate() {
             let j = j as usize;

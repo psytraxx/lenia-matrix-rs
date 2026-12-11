@@ -68,6 +68,8 @@ macro_rules! mk_static {
 
 /// Panel frames swapped per second (= render rate).
 static REFRESH_RATE: AtomicU32 = AtomicU32::new(0);
+/// Last measured render time per frame on core 1, in µs.
+static RENDER_US: AtomicU32 = AtomicU32::new(0);
 
 /// Steps the simulation at `STEP_HZ` on core 0 and hands each result to the
 /// renderer on core 1.
@@ -80,14 +82,16 @@ async fn sim_task(
 ) {
     println!("Starting sim_task() on core {}", Cpu::current() as usize);
     let mut ticker = Ticker::every(Duration::from_micros(step_period_us()));
-    let (mut busy_us, mut max_us, mut steps) = (0u64, 0u64, 0u32);
+    let (mut busy_us, mut max_us, mut snap_us, mut steps) = (0u64, 0u64, 0u64, 0u32);
     let mut last_report = Instant::now();
     let mut last_species = usize::MAX;
     loop {
         let t0 = Instant::now();
         world.step();
+        let t1 = Instant::now();
         world.snapshot(buf);
         let us = t0.elapsed().as_micros();
+        snap_us += t1.elapsed().as_micros();
         busy_us += us;
         max_us = max_us.max(us);
         steps += 1;
@@ -108,14 +112,17 @@ async fn sim_task(
         }
         if last_report.elapsed() >= Duration::from_secs(10) {
             println!(
-                "sim: {} steps, step+snapshot avg {} us max {} us ({}% of core 0), panel {} fps",
+                "sim: {} steps, step avg {} us + snapshot {} us, max {} us ({}% of core 0); \
+                 render {} us/frame, panel {} fps",
                 steps,
-                busy_us / steps.max(1) as u64,
+                (busy_us - snap_us) / steps.max(1) as u64,
+                snap_us / steps.max(1) as u64,
                 max_us,
                 busy_us * 100 / last_report.elapsed().as_micros().max(1),
+                RENDER_US.load(Ordering::Relaxed),
                 REFRESH_RATE.load(Ordering::Relaxed)
             );
-            (busy_us, max_us, steps) = (0, 0, 0);
+            (busy_us, max_us, snap_us, steps) = (0, 0, 0, 0);
             last_report = Instant::now();
         }
         ticker.next().await;

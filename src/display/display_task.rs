@@ -5,7 +5,8 @@ use esp_println::println;
 use static_cell::ConstStaticCell;
 
 use crate::life::render::{Renderer, Snapshot};
-use crate::{FBType, FrameBufferExchange, PLANES, SnapshotExchange, step_period_us};
+use crate::{FBType, FrameBufferExchange, PLANES, RENDER_US, SnapshotExchange, step_period_us};
+use core::sync::atomic::Ordering;
 
 /// Renders the latest two simulation snapshots, blended by how far we are
 /// into the current step, so motion is as smooth as the panel's frame rate
@@ -36,7 +37,9 @@ pub(crate) async fn display_task(
             since = Instant::now();
         }
         let t = (since.elapsed().as_micros() * 256 / step_period_us()).min(256) as u32;
+        let t0 = Instant::now();
         renderer.render(prev, cur, t, fb);
+        RENDER_US.store(t0.elapsed().as_micros() as u32, Ordering::Relaxed);
         tx.signal(fb);
         fb = rx.wait().await;
     }

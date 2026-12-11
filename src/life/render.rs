@@ -127,7 +127,10 @@ impl Renderer {
         self.lut_for = Some(pal);
     }
 
-    /// Draws `prev` blended toward `cur` by `t` (0..=256).
+    /// Draws `prev` blended toward `cur` by `t` (0..=256). In IRAM on the
+    /// device, like the simulation's hot loops.
+    #[cfg_attr(target_os = "none", unsafe(link_section = ".rwtext.render"))]
+    #[inline(never)]
     pub fn render<C: Canvas>(&mut self, prev: &Snapshot, cur: &Snapshot, t: u32, canvas: &mut C) {
         if self.lut_for != Some(cur.palette) {
             self.build_lut(cur.palette);
