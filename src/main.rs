@@ -16,6 +16,7 @@ use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal}
 use embassy_time::{Duration, Instant, Ticker, Timer};
 use esp_backtrace as _;
 use esp_hal::{
+    clock::CpuClock,
     gpio::Pin, interrupt::Priority, rng::Rng, system::Cpu, time::Rate, timer::timg::TimerGroup,
 };
 use esp_hub75::framebuffer::{bitplane::plain::frame::DmaFrameBuffer, compute_rows};
@@ -133,7 +134,10 @@ async fn sim_task(
 async fn main(spawner: Spawner) {
     init_logger_from_env();
 
-    let peripherals = esp_hal::init(esp_hal::Config::default());
+    // esp-hal defaults the S3 to 80 MHz; the simulation and renderer need
+    // all 240.
+    let config = esp_hal::Config::default().with_cpu_clock(CpuClock::max());
+    let peripherals = esp_hal::init(config);
     let software_interrupt = peripherals.FROM_CPU_INTR2;
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
