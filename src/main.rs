@@ -108,7 +108,7 @@ async fn sim_task(
 
         if world.species() != last_species {
             last_species = world.species();
-            let s = &life::species::SPECIES[last_species];
+            let s = &life::species::active()[last_species];
             println!("species: {} ({})", s.code, life::world::creature(s.code).name);
         }
         if last_report.elapsed() >= Duration::from_secs(10) {

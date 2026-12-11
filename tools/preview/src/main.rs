@@ -20,7 +20,7 @@ use std::time::Instant;
 use embedded_graphics::pixelcolor::{Rgb888, RgbColor};
 use life::canvas::Canvas;
 use life::render::{Renderer, Snapshot};
-use life::species::SPECIES;
+use life::species::active;
 use life::world::{End, World};
 use life::zoo::ZOO;
 use life::{N, STEP_HZ};
@@ -74,7 +74,7 @@ fn run(world: &mut World, secs: u32, fps: u32, mut frame: impl FnMut(u32, &[u8])
             world.snapshot(&mut cur);
         }
         let t = (t_steps - steps * 256) as u32;
-        r.render(&prev, &cur, t, &mut img);
+        r.render(&prev, &cur, t, f as u64 * 1000 / fps as u64, &mut img);
         frame(f, &img.0);
     }
 }
@@ -188,13 +188,13 @@ fn explore() {
 /// Rates the curated species as the curator runs them (with their copies).
 fn explore_species() {
     let ratings: Vec<(usize, Rating)> = std::thread::scope(|s| {
-        let hs: Vec<_> = (0..SPECIES.len()).map(|i| s.spawn(move || (i, rate(i, None, 6)))).collect();
+        let hs: Vec<_> = (0..active().len()).map(|i| s.spawn(move || (i, rate(i, None, 6)))).collect();
         hs.into_iter().map(|h| h.join().unwrap()).collect()
     });
     for (i, r) in &ratings {
         println!(
             "{:>6} x{} survived {}/{} travel {:5.1}/min motion {:6.2}{}",
-            SPECIES[*i].code, SPECIES[*i].copies, r.survived, r.lives, r.travel, r.motion, r.ends
+            active()[*i].code, active()[*i].copies, r.survived, r.lives, r.travel, r.motion, r.ends
         );
     }
 }
@@ -216,15 +216,26 @@ fn main() {
         Some("explore") => explore(),
         Some("species") => explore_species(),
         Some("bench") => bench(),
+        Some("frames") => {
+            // Frames every 0.5 s from 9 to 18 s (first transition in seed 9).
+            fs::create_dir_all("out/frames").unwrap();
+            let mut w = new_world(9, None, None);
+            run(&mut w, 18, 2, |f, rgb| {
+                if f >= 18 {
+                    write_png(&format!("out/frames/{:03}.png", f * 5), rgb);
+                }
+            });
+        }
         Some("gallery") => {
-            // Each curated species with its palette, 30 s in.
+            // Each curated species with its palette, $AT s in (default 30).
             fs::create_dir_all("out/gallery").unwrap();
             std::thread::scope(|s| {
-                for (i, sp) in SPECIES.iter().enumerate() {
+                for (i, sp) in active().iter().enumerate() {
                     s.spawn(move || {
                         let mut w = new_world(3, Some(i), None);
-                        run(&mut w, 30, 1, |f, rgb| {
-                            if f == 29 {
+                        let at = std::env::var("AT").ok().and_then(|v| v.parse().ok()).unwrap_or(30u32);
+                        run(&mut w, at, 1, |f, rgb| {
+                            if f == at - 1 {
                                 write_png(&format!("out/gallery/{i:02}_{}.png", sp.code), rgb);
                             }
                         });
@@ -251,7 +262,7 @@ fn main() {
         }
         Some("gif") => {
             let name = args.get(1).expect("species name");
-            let i = SPECIES.iter().position(|s| s.code == name).expect("no such species");
+            let i = active().iter().position(|s| s.code == name).expect("no such species");
             let mut w = new_world(1, Some(i), None);
             gif(&format!("out/{name}.gif"), &mut w, 60, 15);
         }
@@ -267,4 +278,23 @@ fn main() {
             println!("wrote stills");
         }
     }
+}
+
+
+#[test]
+fn blend_transitions() {
+    // How blended starts fare: lives started into the old world vs the
+    // ones that failed at once and were retried clean.
+    let mut w = new_world(9, None, None);
+    let mut lives = Vec::new();
+    for _ in 0..(STEP_HZ * 60 * 15) {
+        w.last_end = None;
+        w.step();
+        if let Some((e, age)) = w.last_end {
+            lives.push(format!("{e:?}@{}s", age / STEP_HZ));
+        }
+    }
+    println!("RETAIN {}: blended {} duds {} | {}", life::world::RETAIN, w.blended, w.blended_duds, lives.join(" "));
+    assert!(w.blended >= 10, "too few transitions in 15 min");
+    assert!(w.blended_duds * 5 <= w.blended, "most blended starts should take");
 }
