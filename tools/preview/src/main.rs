@@ -121,7 +121,7 @@ fn centre(a: &[f32]) -> (f32, f32) {
     (wrap(sx, cx), wrap(sy, cy))
 }
 
-/// One catalogue creature, alone, for up to 4 minutes per life.
+/// One catalogue creature, alone, for up to `MAX_AGE` per life.
 struct Rating {
     lives: u32,
     survived: u32,
@@ -133,7 +133,7 @@ struct Rating {
 }
 
 fn rate(pinned: usize, custom: Option<usize>, lives: u32) -> Rating {
-    let max = STEP_HZ * 60 * 4;
+    let max = life::world::MAX_AGE;
     let mut r = Rating { lives, survived: 0, travel: 0.0, motion: 0.0, ends: String::new() };
     let mut minutes = 0;
     let mut steps = 0;

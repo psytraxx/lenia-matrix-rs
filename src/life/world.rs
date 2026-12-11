@@ -19,9 +19,9 @@ const BOOM_DENSITY: f32 = 0.33;
 /// Mean |ΔA| per cell below which a step counts as frozen.
 const STILL_MOTION: f32 = 2e-5;
 /// Frozen this long ends a life.
-const STILL_STEPS: u32 = STEP_HZ * 20;
+const STILL_STEPS: u32 = STEP_HZ * 10;
 /// Even a healthy world is replaced after this long, for variety.
-const MAX_AGE: u32 = STEP_HZ * 60 * 4;
+pub const MAX_AGE: u32 = STEP_HZ * 90;
 /// A seed that is already dead or boiling this early gets an instant retry
 /// instead of a fade.
 const GRACE_STEPS: u32 = STEP_HZ * 3;

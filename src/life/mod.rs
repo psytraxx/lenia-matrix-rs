@@ -22,6 +22,8 @@ pub mod zoo;
 /// Grid size: one cell per LED. Must be a power of two (FFT).
 pub const N: usize = 64;
 
-/// Simulation steps per second. Each species' `T` then sets how much Lenia
-/// time one step is, so species with larger `T` move more slowly.
-pub const STEP_HZ: u32 = 25;
+/// Simulation steps per second: sets how fast creatures move. Each species'
+/// `T` then sets how much Lenia time one step is, so species with larger `T`
+/// move more slowly. On the S3 at 240 MHz a step costs ~8.7 ms, so 50 Hz
+/// keeps core 0 under half busy.
+pub const STEP_HZ: u32 = 50;
