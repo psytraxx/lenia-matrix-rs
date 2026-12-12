@@ -16,8 +16,8 @@ pub enum Effect {
     Trails,
 }
 
-/// The combinations the director picks from: at least one effect, at most
-/// two.
+/// The combinations the director picks from: none (the plain picture) up to
+/// two effects.
 pub const COMBOS: &[&[Effect]] = &[
     &[Effect::Warp],
     &[Effect::Swirl],
@@ -25,6 +25,7 @@ pub const COMBOS: &[&[Effect]] = &[
     &[Effect::Warp, Effect::Trails],
     &[Effect::Swirl, Effect::Warp],
     &[Effect::Swirl, Effect::Trails],
+    &[],
 ];
 /// How long a combination stays.
 pub const SWITCH_MS: u64 = 30_000;
@@ -97,7 +98,7 @@ mod tests {
 
     #[test]
     fn switches_and_fades() {
-        assert!(COMBOS.iter().all(|c| (1..=2).contains(&c.len())));
+        assert!(COMBOS.iter().all(|c| c.len() <= 2));
         let mut d = Director::new(1);
         let first = d.combo();
         // Fades in over FADE_MS, in 20 ms frames.

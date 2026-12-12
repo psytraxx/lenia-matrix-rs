@@ -247,8 +247,12 @@ fn combos() {
     });
 }
 
-/// File name for a combination: its effects, lower case, joined by `-`.
+/// File name for a combination: its effects, lower case, joined by `-`
+/// (`none` without).
 fn combo_name(combo: &[Effect]) -> String {
+    if combo.is_empty() {
+        return "none".into();
+    }
     combo.iter().map(|e| format!("{e:?}").to_lowercase()).collect::<Vec<_>>().join("-")
 }
 

@@ -5,20 +5,20 @@
 - Core 0 runs the simulation: a 64×64 torus, convolution via f32 FFT.
 - The world is a kaleidoscope: mirrored in both axes, so only one quadrant is computed for display.
 - Core 1 renders psychedelic HSV colour (time, density, distance from the centre, growth), blending between steps, gamma and temporal dithering.
-- Effects (swirl, radial warp, feedback trails) take turns in random combinations of one or two, every 30 s, morphing over 2 s.
+- Effects (swirl, radial warp, feedback trails) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
 
 ## Effects
 
-The director runs one of these combinations at a time, switching every 30 s. Each clip runs 5 s at full strength to a steady 128 BPM beat (rendered with `cd tools/preview && cargo run --release -- combos`).
+The director runs one of these combinations at a time (None is the plain picture: colours, beat flashes and brightness still follow the music), switching every 30 s. Each clip runs 5 s at full strength to a steady 128 BPM beat (rendered with `cd tools/preview && cargo run --release -- combos`).
 
-| Warp | Swirl | Trails |
-|:---:|:---:|:---:|
-| ![Warp](docs/media/warp.gif) | ![Swirl](docs/media/swirl.gif) | ![Trails](docs/media/trails.gif) |
-| **Warp + Trails** | **Swirl + Warp** | **Swirl + Trails** |
-| ![Warp and trails](docs/media/warp-trails.gif) | ![Swirl and warp](docs/media/swirl-warp.gif) | ![Swirl and trails](docs/media/swirl-trails.gif) |
+| None | Warp | Swirl | Trails |
+|:---:|:---:|:---:|:---:|
+| ![No effect](docs/media/none.gif) | ![Warp](docs/media/warp.gif) | ![Swirl](docs/media/swirl.gif) | ![Trails](docs/media/trails.gif) |
+| **Warp + Trails** | **Swirl + Warp** | **Swirl + Trails** | |
+| ![Warp and trails](docs/media/warp-trails.gif) | ![Swirl and warp](docs/media/swirl-warp.gif) | ![Swirl and trails](docs/media/swirl-trails.gif) | |
 
 ## Build and flash
 
