@@ -1,4 +1,5 @@
 fn main() {
+    wifi_credentials();
     linker_be_nice();
     // make sure linkall.x is the last linker script (otherwise might cause problems with flip-link)
     println!("cargo:rustc-link-arg=-Tlinkall.x");
@@ -55,4 +56,20 @@ fn linker_be_nice() {
         "cargo:rustc-link-arg=-Wl,--error-handling-script={}",
         std::env::current_exe().unwrap().display()
     );
+}
+
+/// Passes `WIFI_SSID` and `WIFI_PSK` from the gitignored `wifi.env` to the
+/// firmware (`option_env!`); without the file it builds without WiFi.
+fn wifi_credentials() {
+    println!("cargo:rerun-if-changed=wifi.env");
+    let Ok(text) = std::fs::read_to_string("wifi.env") else {
+        return;
+    };
+    for line in text.lines().map(str::trim) {
+        if let Some((key, value)) = line.split_once('=')
+            && matches!(key.trim(), "WIFI_SSID" | "WIFI_PSK")
+        {
+            println!("cargo:rustc-env={}={}", key.trim(), value.trim());
+        }
+    }
 }

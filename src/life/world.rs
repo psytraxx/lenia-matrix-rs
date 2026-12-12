@@ -3,6 +3,7 @@
 //! into what is left of it: the old structures dissolve or re-form under the
 //! new rules.
 
+use super::audio::Audio;
 use super::lenia::Lenia;
 use super::render::Snapshot;
 use super::species::SPECIES;
@@ -23,6 +24,12 @@ const BOOM_DENSITY: f32 = 0.33;
 /// within a window or two.
 const CHECK_STEPS: u32 = STEP_HZ / 2;
 const STILL_CHANGE: f32 = 0.1;
+/// Audio: Lenia time runs slower when quiet and faster when loud (`speed`
+/// from `QUIET_SPEED` to `LOUD_SPEED`); a settled scene waits up to
+/// `BEAT_WAIT_STEPS` for a beat to switch on.
+const QUIET_SPEED: f32 = 0.6;
+const LOUD_SPEED: f32 = 2.0;
+const BEAT_WAIT_STEPS: u32 = STEP_HZ;
 /// Safety net for worlds that never settle (oscillators): rarely reached.
 pub const SCENE_STEPS: u32 = STEP_HZ * 12;
 /// Creatures released per quadrant at each change, at random spots: several
@@ -49,6 +56,10 @@ pub struct World {
     species: usize,
     /// Steps in the current scene.
     age: u32,
+    /// Steps a settled scene has waited for a beat, 0 = not settled.
+    waiting: u32,
+    /// Beats seen.
+    beats: u32,
     /// The top-left quadrant at the last check, as 0..=255.
     reference: [u8; Q * Q],
     /// How the last scene ended, and at what age.
@@ -63,6 +74,8 @@ impl World {
         rng: Rng::zero(),
         species: 0,
         age: 0,
+        waiting: 0,
+        beats: 0,
         reference: [0; Q * Q],
         last_end: None,
         pinned: None,
@@ -94,6 +107,7 @@ impl World {
         }
         self.release(c);
         self.age = 0;
+        self.waiting = 0;
         self.settled(0.0);
     }
 
@@ -184,7 +198,16 @@ impl World {
         (self.species + k) % SPECIES.len()
     }
 
-    pub fn step(&mut self) {
+    /// One step; `audio` is `None` without live audio.
+    pub fn step(&mut self, audio: Option<&Audio>) {
+        self.lenia.speed = match audio {
+            Some(a) => QUIET_SPEED + (LOUD_SPEED - QUIET_SPEED) * a.level as f32 / 255.0,
+            None => 1.0,
+        };
+        let beat = audio.is_some_and(|a| a.beats != self.beats);
+        if let Some(a) = audio {
+            self.beats = a.beats;
+        }
         let mass = self.lenia.step();
         self.symmetrize();
         self.age += 1;
@@ -193,7 +216,13 @@ impl World {
             End::Dead
         } else if mass > BOOM_DENSITY * CELLS {
             End::Boom
-        } else if self.age.is_multiple_of(CHECK_STEPS) && self.settled(mass) {
+        } else if self.waiting > 0 || (self.age.is_multiple_of(CHECK_STEPS) && self.settled(mass)) {
+            // Settled: with audio, switch on the next beat (or give up
+            // waiting).
+            if audio.is_some() && !beat && self.waiting < BEAT_WAIT_STEPS {
+                self.waiting += 1;
+                return;
+            }
             End::Still
         } else if self.age >= SCENE_STEPS {
             End::Done

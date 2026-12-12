@@ -10,6 +10,7 @@
 //! two snapshots for motion smoother than the step rate and writes to any
 //! [`canvas::Canvas`] (core 1).
 
+pub mod audio;
 pub mod canvas;
 pub mod fft;
 pub mod lenia;

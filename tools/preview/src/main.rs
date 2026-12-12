@@ -69,13 +69,13 @@ fn run(world: &mut World, secs: u32, fps: u32, mut frame: impl FnMut(u32, &[u8])
         // Simulation time at this frame, in steps (fractional part blends).
         let t_steps = f as u64 * STEP_HZ as u64 * 256 / fps as u64;
         while (steps + 1) * 256 <= t_steps {
-            world.step();
+            world.step(None);
             steps += 1;
             std::mem::swap(&mut prev, &mut cur);
             world.snapshot(&mut cur);
         }
         let t = (t_steps - steps * 256) as u32;
-        r.render(&prev, &cur, t, f as u64 * 1000 / fps as u64, &mut img);
+        r.render(&prev, &cur, t, f as u64 * 1000 / fps as u64, None, &mut img);
         frame(f, &img.0);
     }
 }
@@ -111,7 +111,7 @@ fn rate(species: usize, n: u32) -> Vec<(End, u32)> {
         .map(|seed| {
             let mut w = new_world(seed * 7919 + 1, Some(species));
             loop {
-                w.step();
+                w.step(None);
                 if let Some(e) = w.last_end {
                     break e;
                 }
@@ -136,7 +136,7 @@ fn bench() {
     let n = 500;
     let t = Instant::now();
     for _ in 0..n {
-        w.step();
+        w.step(None);
     }
     println!("{:.1} µs/step", t.elapsed().as_secs_f64() * 1e6 / n as f64);
 }
@@ -194,15 +194,22 @@ fn main() {
     }
 }
 
-#[test]
-fn scenes_rarely_cut_short() {
-    // 15 minutes of the curator: scenes that die out or boil over before
-    // their growth settles stay rare.
+/// 15 minutes of the curator, optionally with loud synthetic audio (two
+/// beats a second): returns (scenes, cut short).
+#[cfg(test)]
+fn scenes(audio: bool) -> (u32, u32) {
+    use life::audio::Audio;
     let mut w = new_world(9, None);
+    let mut au = Audio::SILENT;
     let (mut scenes, mut early) = (0, 0);
-    for _ in 0..(STEP_HZ * 60 * 15) {
+    for k in 0..(STEP_HZ * 60 * 15) {
+        let mut p = [0u8; 44];
+        p[..6].copy_from_slice(b"00002\0");
+        p[12..16].copy_from_slice(&230f32.to_le_bytes());
+        p[16] = (k % (STEP_HZ / 2) < 3) as u8;
+        au.update(&p, k as u64 * 20 + 1);
         w.last_end = None;
-        w.step();
+        w.step(audio.then_some(&au));
         if let Some((e, _)) = w.last_end {
             scenes += 1;
             if matches!(e, End::Dead | End::Boom) {
@@ -210,7 +217,17 @@ fn scenes_rarely_cut_short() {
             }
         }
     }
-    println!("{scenes} scenes (mean {:.1} s), {early} cut short", 15.0 * 60.0 / scenes as f32);
-    assert!(scenes >= STEP_HZ * 60 * 15 / life::world::SCENE_STEPS);
-    assert!(early * 5 <= scenes, "too many scenes cut short");
+    println!("audio {audio}: {scenes} scenes (mean {:.1} s), {early} cut short", 15.0 * 60.0 / scenes as f32);
+    (scenes, early)
+}
+
+#[test]
+fn scenes_rarely_cut_short() {
+    // Scenes that die out or boil over before their growth settles stay
+    // rare, with and without (loud) audio.
+    for audio in [false, true] {
+        let (n, early) = scenes(audio);
+        assert!(n >= STEP_HZ * 60 * 15 / life::world::SCENE_STEPS);
+        assert!(early * 5 <= n, "too many scenes cut short");
+    }
 }

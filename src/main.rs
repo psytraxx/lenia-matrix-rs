@@ -29,6 +29,9 @@ use life::world::World;
 
 mod display;
 mod life;
+mod net;
+
+extern crate alloc;
 
 // Default app-descriptor required by the esp-idf bootloader.
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -88,7 +91,7 @@ async fn sim_task(
     let mut last_species = usize::MAX;
     loop {
         let t0 = Instant::now();
-        world.step();
+        world.step(net::live_audio(t0.as_millis()).as_ref());
         let t1 = Instant::now();
         world.snapshot(buf);
         let us = t0.elapsed().as_micros();
@@ -133,6 +136,9 @@ async fn sim_task(
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
     init_logger_from_env();
+    // For the WiFi stack (as in mario-clock-rs), in the memory the ROM
+    // bootloader frees.
+    esp_alloc::heap_allocator!(#[unsafe(link_section = ".dram2_uninit")] size: 73744);
 
     // esp-hal defaults the S3 to 80 MHz; the simulation and renderer need
     // all 240.
@@ -215,6 +221,8 @@ async fn main(spawner: Spawner) {
         cpu1_fnctn,
     );
 
-    // Core 0: the simulation.
+    // Core 0: the simulation, and WiFi with the audio receiver.
     spawner.spawn(sim_task(world, SNAP.take(), &FRESH, &RECYCLE).unwrap());
+    let rng = Rng::new();
+    net::start(peripherals.WIFI, (rng.random() as u64) << 32 | rng.random() as u64, spawner);
 }

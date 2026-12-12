@@ -38,7 +38,8 @@ pub(crate) async fn display_task(
         }
         let t = (since.elapsed().as_micros() * 256 / step_period_us()).min(256) as u32;
         let t0 = Instant::now();
-        renderer.render(prev, cur, t, Instant::now().as_millis(), fb);
+        let now = t0.as_millis();
+        renderer.render(prev, cur, t, now, crate::net::live_audio(now).as_ref(), fb);
         RENDER_US.store(t0.elapsed().as_micros() as u32, Ordering::Relaxed);
         tx.signal(fb);
         fb = rx.wait().await;

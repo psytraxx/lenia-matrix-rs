@@ -38,6 +38,8 @@ pub struct Lenia {
     work: [C; N * N],
     fft: Fft,
     p: Params,
+    /// Time multiplier on top of the rule's T: 1 = as specified.
+    pub speed: f32,
     /// G(u) sampled over `glut_lo + i / glut_scale`, linearly interpolated:
     /// avoids an `expf` per cell, which on the S3 hides a software float
     /// division.
@@ -64,6 +66,7 @@ impl Lenia {
         work: [C::ZERO; N * N],
         fft: Fft::EMPTY,
         p: Params { r: 1.0, t: 1.0, mu: 0.0, sigma: 1.0, beta: [1.0; 4], rings: 1 },
+        speed: 1.0,
         glut: [0.0; GLUT + 1],
         glut_lo: 0.0,
         glut_scale: 1.0,
@@ -169,7 +172,7 @@ impl Lenia {
         // Inverse rows in pairs, then growth and the update. Each pair's
         // spectrum is consumed into `line` before its cells are overwritten
         // with G, so the work area can hold G afterwards.
-        let dt = 1.0 / self.p.t;
+        let dt = self.speed / self.p.t;
         let (lo, scale) = (self.glut_lo, self.glut_scale);
         let mut mass = 0.0;
         for p in (0..N).step_by(2) {

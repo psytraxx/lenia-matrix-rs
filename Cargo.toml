@@ -5,7 +5,24 @@ edition = "2024"
 
 [dependencies]
 esp-hal = { version = "1.2.3", features = ["esp32s3", "log-04", "unstable"] }
-esp-rtos = { version = "0.4.0", features = ["embassy", "esp32s3", "log-04"] }
+esp-rtos = { version = "0.4.0", features = [
+    "embassy",
+    "esp-alloc",
+    "esp-radio",
+    "esp32s3",
+    "log-04",
+] }
+esp-alloc = "0.11.0"
+# Pinned exactly (as in mario-clock-rs): esp-radio is pre-1.0 and its API
+# still shifts between betas.
+esp-radio = { version = "=1.0.0-beta.1", features = [
+    "esp-alloc",
+    "esp32s3",
+    "log-04",
+    "unstable",
+    "wifi",
+] }
+embassy-net = { version = "0.9.1", features = ["dhcpv4", "log", "multicast", "udp"] }
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32s3"] }
 esp-backtrace = { version = "0.20.0", features = [
     "esp32s3",
