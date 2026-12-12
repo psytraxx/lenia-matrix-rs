@@ -1,6 +1,6 @@
-//! WiFi (station, DHCP) and the audio receiver: AudioSync packets from the
-//! LAN land in [`AUDIO`], which the simulation and the renderer read. WiFi
-//! setup follows `mario-clock-rs`.
+//! Audio adapter: WiFi (station, DHCP) and an AudioSync receiver. Packets
+//! from the LAN land in [`AUDIO`], which both cores read through
+//! [`NetAudio`]. WiFi setup follows `mario-clock-rs`.
 
 use core::cell::Cell;
 
@@ -18,14 +18,18 @@ use esp_radio::wifi::{
 use static_cell::StaticCell;
 
 use crate::life::audio::{self, Audio};
+use crate::life::ports::AudioIn;
 
 /// The latest audio, shared by both cores.
-pub(crate) static AUDIO: Mutex<CriticalSectionRawMutex, Cell<Audio>> =
-    Mutex::new(Cell::new(Audio::SILENT));
+static AUDIO: Mutex<CriticalSectionRawMutex, Cell<Audio>> = Mutex::new(Cell::new(Audio::SILENT));
 
-/// The latest audio if it is live, as the simulation and renderer take it.
-pub(crate) fn live_audio(now_ms: u64) -> Option<Audio> {
-    AUDIO.lock(|a| a.get()).live(now_ms).copied()
+/// The audio received over the network, as the core takes it.
+pub(crate) struct NetAudio;
+
+impl AudioIn for NetAudio {
+    fn audio(&self, now_ms: u64) -> Option<Audio> {
+        AUDIO.lock(|a| a.get()).live(now_ms).copied()
+    }
 }
 
 /// Delay before retrying a failed association attempt.

@@ -4,9 +4,11 @@ use esp_hal::system::Cpu;
 use esp_println::println;
 use static_cell::ConstStaticCell;
 
-use crate::life::effects::Director;
-use crate::life::render::{Cues, Renderer, Snapshot};
-use crate::{FBType, FrameBufferExchange, PLANES, RENDER_US, SnapshotExchange, step_period_us};
+use crate::life::ports::Canvas;
+use crate::life::render::Snapshot;
+use crate::life::show::Show;
+use crate::net::NetAudio;
+use crate::{FBType, FrameBufferExchange, RENDER_US, SnapshotExchange, step_period_us};
 use core::sync::atomic::Ordering;
 
 /// Renders the latest two simulation snapshots, blended by how far we are
@@ -26,10 +28,8 @@ pub(crate) async fn display_task(
     static CUR: ConstStaticCell<Snapshot> = ConstStaticCell::new(Snapshot::EMPTY);
     let mut prev = PREV.take();
     let mut cur = CUR.take();
-    let mut renderer = Renderer::new(PLANES as u32);
-    let mut director = Director::new(esp_hal::rng::Rng::new().random());
-    let mut combo = director.combo();
-    println!("effects: {:?}", combo);
+    let mut show = Show::new(FBType::PROFILE, esp_hal::rng::Rng::new().random());
+    println!("effects: {:?}", show.effects());
     let mut since = Instant::now();
 
     loop {
@@ -42,13 +42,9 @@ pub(crate) async fn display_task(
         }
         let t = (since.elapsed().as_micros() * 256 / step_period_us()).min(256) as u32;
         let t0 = Instant::now();
-        let now = t0.as_millis();
-        let cues = Cues { now_ms: now, audio: crate::net::live_audio(now), mix: director.update(now) };
-        if director.combo() != combo {
-            combo = director.combo();
-            println!("effects: {:?}", combo);
+        if let Some(effects) = show.frame(prev, cur, t, t0.as_millis(), &NetAudio, fb) {
+            println!("effects: {:?}", effects);
         }
-        renderer.render(prev, cur, t, &cues, fb);
         RENDER_US.store(t0.elapsed().as_micros() as u32, Ordering::Relaxed);
         tx.signal(fb);
         fb = rx.wait().await;

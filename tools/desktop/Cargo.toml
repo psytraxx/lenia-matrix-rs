@@ -1,0 +1,18 @@
+[package]
+name = "lenia-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone: not part of the firmware build.
+[workspace]
+
+[dependencies]
+embedded-graphics = "0.8.2"
+libm = "0.2.16"
+minifb = "0.28"
+# Soundcard capture and the AudioSync analysis, shared with the sender.
+wled-audio-server = { path = "../../../wled-audio-server-rs" }
+
+[profile.release]
+debug = true

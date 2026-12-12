@@ -8,8 +8,9 @@
 //! jumps the hue and flashes.
 
 use super::audio::Audio;
-use super::canvas::{Canvas, Output};
+use super::canvas::Output;
 use super::effects::Mix;
+use super::ports::{Canvas, Profile};
 use super::util::{cos, sin, sqrt};
 use super::{N, Q};
 
@@ -142,9 +143,6 @@ pub struct Cues {
     pub mix: Mix,
 }
 
-/// Gamma for the panel.
-pub const GAMMA: f32 = 2.0;
-
 pub struct Renderer {
     out: Output,
     /// Distance of each quadrant cell from the panel centre, in 1/`RSTEPS`
@@ -167,7 +165,7 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(planes: u32) -> Self {
+    pub fn new(profile: Profile) -> Self {
         let mut radius = [0u8; Q * Q];
         for (i, r) in radius.iter_mut().enumerate() {
             let c = (N as f32 - 1.0) / 2.0;
@@ -180,7 +178,7 @@ impl Renderer {
             let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
             *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
         }
-        Self { out: Output::new(GAMMA, planes), radius, qradius, beats: 0, beat_ms: 0, beat_hue: 0,
+        Self { out: Output::new(profile), radius, qradius, beats: 0, beat_ms: 0, beat_hue: 0,
             bass: 0.0,
             trail: [Px { r: 0, g: 0, b: 0 }; Q * Q],
             next: [Px { r: 0, g: 0, b: 0 }; Q * Q],

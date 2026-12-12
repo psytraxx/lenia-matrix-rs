@@ -20,19 +20,33 @@ use std::io::BufWriter;
 use std::time::Instant;
 
 use embedded_graphics::pixelcolor::{Rgb888, RgbColor};
-use life::canvas::Canvas;
-use life::render::{Renderer, Snapshot};
+use life::audio::Audio;
+use life::ports::{AudioIn, Canvas, Profile};
+use life::render::Snapshot;
+use life::show::Show;
 use life::species::SPECIES;
 use life::world::{End, World};
 use life::{N, STEP_HZ};
 
-const PLANES: u32 = 6;
 const LED: usize = 5; // screen pixels per LED
 const IMG: usize = N * LED;
 
+/// Audio adapter: none, the preview runs silent.
+struct Silence;
+
+impl AudioIn for Silence {
+    fn audio(&self, _now_ms: u64) -> Option<Audio> {
+        None
+    }
+}
+
+/// Display adapter: an image of the panel, as it looks with the panel's
+/// profile.
 struct Img(Vec<u8>);
 
 impl Canvas for Img {
+    const PROFILE: Profile = Profile { gamma: 2.0, planes: 6 };
+
     fn set(&mut self, x: i32, y: i32, c: Rgb888) {
         let cr = (LED as f32 - 1.0) / 2.0;
         for ly in 0..LED {
@@ -59,8 +73,7 @@ fn write_png(path: &str, rgb: &[u8]) {
 /// Runs the world in real time terms: `secs` of simulation rendered at `fps`,
 /// blending between steps like the device. Calls `frame` for each image.
 fn run(world: &mut World, secs: u32, fps: u32, mut frame: impl FnMut(u32, &[u8])) {
-    let mut r = Renderer::new(PLANES);
-    let mut director = life::effects::Director::new(1);
+    let mut show = Show::new(Img::PROFILE, 1);
     let mut prev = Box::new(Snapshot::EMPTY);
     let mut cur = Box::new(Snapshot::EMPTY);
     world.snapshot(&mut cur);
@@ -77,8 +90,7 @@ fn run(world: &mut World, secs: u32, fps: u32, mut frame: impl FnMut(u32, &[u8])
         }
         let t = (t_steps - steps * 256) as u32;
         let now = f as u64 * 1000 / fps as u64;
-        let cues = life::render::Cues { now_ms: now, audio: None, mix: director.update(now) };
-        r.render(&prev, &cur, t, &cues, &mut img);
+        show.frame(&prev, &cur, t, now, &Silence, &mut img);
         frame(f, &img.0);
     }
 }

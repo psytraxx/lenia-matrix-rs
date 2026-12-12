@@ -1,5 +1,4 @@
-/target
-/tools/preview/target
+target/
 /tools/preview/out
 image.bin
 # WiFi credentials, read by build.rs (see wifi.env.example).

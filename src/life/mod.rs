@@ -6,16 +6,22 @@
 //! a desktop.
 //!
 //! Data flow: [`world::World`] steps the simulation (core 0 on the device)
-//! and publishes [`render::Snapshot`]s; [`render::Renderer`] blends the last
-//! two snapshots for motion smoother than the step rate and writes to any
-//! [`canvas::Canvas`] (core 1).
+//! and publishes [`render::Snapshot`]s; [`show::Show`] blends the last two
+//! snapshots for motion smoother than the step rate and draws them, with the
+//! effects, onto a display (core 1).
+//!
+//! Hexagonal: audio comes in and pixels go out only through the traits in
+//! [`ports`]; the device, the desktop app and the preview each bring their
+//! own adapters.
 
 pub mod audio;
 pub mod canvas;
 pub mod effects;
 pub mod fft;
 pub mod lenia;
+pub mod ports;
 pub mod render;
+pub mod show;
 pub mod species;
 pub mod util;
 pub mod world;

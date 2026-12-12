@@ -1,15 +1,11 @@
-//! Output side: the pixel sink trait and the panel colour mapping.
+//! Colour mapping for a display: gamma and bit depth as its
+//! [`Profile`] says, dithered in between.
 
 use embedded_graphics::pixelcolor::Rgb888;
 
+use super::ports::Profile;
 use super::render::Px;
 use super::util::powf;
-
-/// Anything a finished frame can be written to (the HUB75 framebuffer on the
-/// device, an image in the host preview).
-pub trait Canvas {
-    fn set(&mut self, x: i32, y: i32, c: Rgb888);
-}
 
 /// Fractional bits kept in the LUT below one 8-bit level.
 const FX: u32 = 4;
@@ -23,9 +19,8 @@ const BAYER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 
 /// every 16 frames, spread out rather than in order.
 const ROTATE: u32 = 7;
 
-/// Maps "intended look" colours to what the panel gets: gamma (LEDs are
-/// linear, eyes are not) and the levels the framebuffer's bit planes can
-/// show, spatio-temporally dithered in between so gradients look ~8-bit.
+/// Maps "intended look" colours to what the display gets: gamma (LEDs are
+/// linear, eyes are not) and the levels its bit planes can show, spatio-temporally dithered in between so gradients look ~8-bit.
 ///
 /// Brightness is not applied here: the device dims via the framebuffer's OE
 /// window, which keeps every level usable.
@@ -40,7 +35,7 @@ pub struct Output {
 }
 
 impl Output {
-    pub fn new(gamma: f32, planes: u32) -> Self {
+    pub fn new(Profile { gamma, planes }: Profile) -> Self {
         let planes = planes.clamp(1, 8);
         let shift = 8 - planes + FX;
         let step = 1u32 << shift;

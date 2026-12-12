@@ -7,12 +7,22 @@
 - Core 1 renders psychedelic HSV colour (time, density, distance from the centre, growth), blending between steps, gamma and temporal dithering.
 - Effects (swirl, radial warp, feedback trails) take turns in random combinations of one or two, every 30 s, morphing over 2 s.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
+- Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
 
 ## Build and flash
 
     . ~/export-esp.sh
     cargo run --release
+
+## Desktop app (Linux)
+
+The same show in a window, reacting to the soundcard. Needs `../wled-audio-server-rs` next to this repo (capture and analysis).
+
+    cd tools/desktop
+    cargo run --release              # whatever the computer is playing (monitor of the default output)
+    cargo run --release -- choose    # pick an input from a list
+    cargo run --release -- <input>   # an input by name
 
 ## Preview on the desktop
 

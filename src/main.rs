@@ -24,8 +24,10 @@ use esp_println::{logger::init_logger_from_env, println};
 use esp_rtos::embassy::InterruptExecutor;
 use static_cell::ConstStaticCell;
 
+use life::ports::AudioIn;
 use life::render::Snapshot;
 use life::world::World;
+use net::NetAudio;
 
 mod display;
 mod life;
@@ -91,7 +93,7 @@ async fn sim_task(
     let mut last_species = usize::MAX;
     loop {
         let t0 = Instant::now();
-        world.step(net::live_audio(t0.as_millis()).as_ref());
+        world.step(NetAudio.audio(t0.as_millis()).as_ref());
         let t1 = Instant::now();
         world.snapshot(buf);
         let us = t0.elapsed().as_micros();
