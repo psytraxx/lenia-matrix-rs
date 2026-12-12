@@ -5,7 +5,7 @@
 - Core 0 runs the simulation: a 64×64 torus, convolution via f32 FFT.
 - The world is a kaleidoscope: mirrored in both axes, so only one quadrant is computed for display.
 - Core 1 renders psychedelic HSV colour (time, density, distance from the centre, growth), blending between steps, gamma and temporal dithering.
-- A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and every 12 s releases the next species into what is left of the last.
+- A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and every 3 s releases the next species into what is left of the last.
 
 ## Build and flash
 

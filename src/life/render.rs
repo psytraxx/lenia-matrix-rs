@@ -16,7 +16,7 @@ const HUE_PER_DENSITY: i32 = 3;
 const HUE_PER_CELL: i32 = 28;
 /// Hue swing from growth (-127..=127): growing fronts vs decaying tails.
 const HUE_PER_GROWTH: i32 = 2;
-/// Hue offset between species (by `Species::hue`), crossfaded on blends.
+/// Hue offset between species (by `Species::hue`).
 const HUE_PER_SPECIES: i32 = 300;
 
 /// Full-saturation-ish HSV to RGB: `h` in 0..HUE, `s` and `v` in 0..=255.
@@ -51,17 +51,13 @@ pub struct Snapshot {
     pub a: [u16; Q * Q],
     /// Growth G in -127..=127 over the top-left quadrant.
     pub g: [i8; Q * Q],
-    /// Fade, 0..=255.
-    pub level: u8,
+    /// Species hue offset step.
     pub hue: u8,
-    /// Crossfade from `hue_from` (0) to `hue` (255).
-    pub hue_from: u8,
-    pub blend: u8,
 }
 
 impl Snapshot {
     pub const EMPTY: Snapshot =
-        Snapshot { a: [0; Q * Q], g: [0; Q * Q], level: 0, hue: 0, hue_from: 0, blend: 255 };
+        Snapshot { a: [0; Q * Q], g: [0; Q * Q], hue: 0 };
 }
 
 /// Gamma for the panel.
@@ -98,16 +94,8 @@ impl Renderer {
         canvas: &mut C,
     ) {
         let t = t.min(256) as i32;
-        // Species crossfade (0..=256 toward the current species).
-        let b255 = prev.blend as i32 + (cur.blend as i32 - prev.blend as i32) * t / 256;
-        let blend = b255 * 256 / 255;
         // Hue base: drifting with time, offset per species.
-        let h_from = cur.hue_from as i32 * HUE_PER_SPECIES;
-        let h_to = cur.hue as i32 * HUE_PER_SPECIES;
-        let hue0 = ((now_ms % HUE_PERIOD_MS) * HUE as u64 / HUE_PERIOD_MS) as i32
-            + h_from
-            + (h_to - h_from) * blend / 256;
-        let level = (prev.level as i32 + (cur.level as i32 - prev.level as i32) * t / 256) as u32;
+        let hue0 = ((now_ms % HUE_PERIOD_MS) * HUE as u64 / HUE_PERIOD_MS) as i32 + cur.hue as i32 * HUE_PER_SPECIES;
         self.out.next_frame();
         for y in 0..Q {
             for x in 0..Q {
@@ -119,7 +107,7 @@ impl Renderer {
                 let d = a >> 8;
                 let h = hue0 + d as i32 * HUE_PER_DENSITY + self.radius[i] as i32 * HUE_PER_CELL + g * HUE_PER_GROWTH;
                 // Bright quickly, white-hot cores.
-                let v = ((d * 3 / 2).min(255) * level) >> 8;
+                let v = (d * 3 / 2).min(255);
                 let s = 255 - d.saturating_sub(200) * 2;
                 let px = hsv(h, s, v);
                 // One colour, four mirrored pixels (each dithered at its own

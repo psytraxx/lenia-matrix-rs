@@ -1,7 +1,7 @@
 //! The simulation plus a curator: seeds a species, and after a fixed scene
 //! length (or when the world dies or boils over) releases the next species
 //! into what is left of it: the old structures dissolve or re-form under the
-//! new rules while the colours crossfade.
+//! new rules.
 
 use super::lenia::Lenia;
 use super::render::Snapshot;
@@ -11,21 +11,17 @@ use super::zoo::{Creature, ZOO};
 use super::{N, Q, SCALE, SLOWDOWN, STEP_HZ};
 
 const CELLS: f32 = (N * N) as f32;
-/// Fade-in from black at boot.
-const FADE_STEPS: u32 = STEP_HZ * 2;
-/// Colour crossfade from one species to the next.
-const BLEND_STEPS: u32 = STEP_HZ * 2;
 /// How much of the old world the next species is released into.
 pub const RETAIN: f32 = 0.5;
 /// Below this total mass the world is dead.
 const DEAD_MASS: f32 = 2.0;
 /// Above this mean density it has boiled over into noise.
 const BOOM_DENSITY: f32 = 0.33;
-/// Scene length. The show is the busy growth phase, which lasts about 4-8 s
-/// at `SLOWDOWN` 3 and is mostly calm by 10 s.
-pub const SCENE_STEPS: u32 = STEP_HZ * 12;
+/// Scene length: only the start of the busy growth phase (which lasts about
+/// 4-8 s at `SLOWDOWN` 3) before the next species takes over.
+pub const SCENE_STEPS: u32 = STEP_HZ * 3;
 /// A seed that is already dead or boiling this early is retried at once.
-const GRACE_STEPS: u32 = STEP_HZ * 3;
+const GRACE_STEPS: u32 = STEP_HZ;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum End {
@@ -40,11 +36,6 @@ pub struct World {
     species: usize,
     /// Steps in the current scene.
     age: u32,
-    /// Boot fade, 0..=FADE_STEPS.
-    fade: u32,
-    /// Species the colours crossfade from, and progress 0..=BLEND_STEPS.
-    from: usize,
-    blend: u32,
     /// How the last scene ended, and at what age.
     pub last_end: Option<(End, u32)>,
     /// Pin to one species; `None` cycles through all (host tools).
@@ -57,9 +48,6 @@ impl World {
         rng: Rng::zero(),
         species: 0,
         age: 0,
-        fade: 0,
-        from: 0,
-        blend: BLEND_STEPS,
         last_end: None,
         pinned: None,
     };
@@ -69,7 +57,6 @@ impl World {
     pub fn start(&mut self, seed: u32) {
         self.rng = Rng::new(seed);
         let first = self.pinned.unwrap_or(self.rng.range(0, SPECIES.len() as i32) as usize);
-        self.from = first;
         self.begin(first, 0.0);
     }
 
@@ -170,8 +157,6 @@ impl World {
         let mass = self.lenia.step();
         self.symmetrize();
         self.age += 1;
-        self.fade = (self.fade + 1).min(FADE_STEPS);
-        self.blend = (self.blend + 1).min(BLEND_STEPS);
 
         let end = if mass < DEAD_MASS {
             End::Dead
@@ -185,12 +170,10 @@ impl World {
         self.last_end = Some((end, self.age));
         if self.age < GRACE_STEPS && end != End::Done {
             // A dud start (also when the old world swamped it): retry on a
-            // clean world, colours carry on blending.
+            // clean world.
             self.begin(self.species, 0.0);
         } else {
             // Release the next species into what is left of this one.
-            self.from = self.species;
-            self.blend = 0;
             let s = self.next_species();
             self.begin(s, if end == End::Boom { 0.0 } else { RETAIN });
         }
@@ -206,10 +189,7 @@ impl World {
                 s.g[y * Q + x] = (self.lenia.growth(i) * 127.0) as i8;
             }
         }
-        s.level = (self.fade * 255 / FADE_STEPS) as u8;
         s.hue = SPECIES[self.species].hue;
-        s.hue_from = SPECIES[self.from].hue;
-        s.blend = (self.blend * 255 / BLEND_STEPS) as u8;
     }
 }
 

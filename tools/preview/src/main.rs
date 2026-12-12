@@ -153,7 +153,7 @@ fn main() {
         Some("species") => species(),
         Some("bench") => bench(),
         Some("frames") => {
-            // Frames every 0.5 s around the first scene change (12 s).
+            // Frames every 0.5 s across the first scene changes.
             fs::create_dir_all("out/frames").unwrap();
             let mut w = new_world(9, None);
             run(&mut w, 18, 2, |f, rgb| {
@@ -163,9 +163,9 @@ fn main() {
             });
         }
         Some("gallery") => {
-            // Each species, $AT s into its first scene (default 6).
+            // Each species, $AT s into its first scene (default 2).
             fs::create_dir_all("out/gallery").unwrap();
-            let at = std::env::var("AT").ok().and_then(|v| v.parse().ok()).unwrap_or(6u32);
+            let at = std::env::var("AT").ok().and_then(|v| v.parse().ok()).unwrap_or(2u32);
             std::thread::scope(|s| {
                 for (i, sp) in SPECIES.iter().enumerate() {
                     s.spawn(move || {
