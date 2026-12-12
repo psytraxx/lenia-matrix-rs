@@ -19,6 +19,7 @@ pub mod canvas;
 pub mod effects;
 pub mod fft;
 pub mod lenia;
+pub mod palette;
 pub mod ports;
 pub mod render;
 pub mod show;

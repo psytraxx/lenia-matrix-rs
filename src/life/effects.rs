@@ -1,9 +1,10 @@
-//! Which visual effects run, and how strongly: the policy, kept apart from
-//! the renderer. The renderer always runs the same pipeline (swirl, radial
+//! Which visual effects and palette run, and how strongly: the policy, kept
+//! apart from the renderer. The renderer always runs the same pipeline (swirl, radial
 //! warp, feedback trails) and only takes a strength per effect from 0
 //! (identity) to 1; switching effects is moving those strengths, which
 //! glide over `FADE_MS`, so changes morph instead of cutting.
 
+use super::palette::{PALETTES, Palette, Tint};
 use super::util::Rng;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,15 +30,28 @@ pub const COMBOS: &[&[Effect]] = &[
 ];
 /// How long a combination stays.
 pub const SWITCH_MS: u64 = 30_000;
-/// How long an effect takes to fade fully in or out.
+/// How long a palette stays (out of step with the effects, so the two
+/// layers recombine).
+pub const PALETTE_MS: u64 = 20_000;
+/// How long an effect takes to fade fully in or out, and a palette to
+/// fade into the next.
 const FADE_MS: f32 = 2000.0;
 
-/// Effect strengths, 0 (off) to 1, as the renderer takes them.
+/// Effect strengths, 0 (off) to 1, and the palette, as the renderer takes
+/// them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Mix {
     pub swirl: f32,
     pub warp: f32,
     pub trails: f32,
+    pub tint: Tint,
+}
+
+/// What the director has picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub effects: &'static [Effect],
+    pub palette: Palette,
 }
 
 impl Mix {
@@ -50,26 +64,45 @@ impl Mix {
     }
 }
 
-/// Picks a random combination every `SWITCH_MS` (never the same twice in
-/// a row) and fades the strengths toward it.
+/// Picks a random combination every `SWITCH_MS` and a random palette every
+/// `PALETTE_MS` (never the same twice in a row) and fades toward them.
 pub struct Director {
     rng: Rng,
     combo: usize,
     mix: Mix,
     next_ms: u64,
     last_ms: u64,
+    palette: usize,
+    palette_next_ms: u64,
+    palette_since_ms: u64,
 }
 
 impl Director {
     pub fn new(seed: u32) -> Self {
         let mut rng = Rng::new(seed);
         let combo = rng.range(0, COMBOS.len() as i32) as usize;
-        Self { rng, combo, mix: Mix::default(), next_ms: 0, last_ms: 0 }
+        let palette = rng.range(0, PALETTES.len() as i32) as usize;
+        let tint = Tint { from: PALETTES[palette], to: PALETTES[palette], t: 256 };
+        Self {
+            rng,
+            combo,
+            mix: Mix { tint, ..Mix::default() },
+            next_ms: 0,
+            last_ms: 0,
+            palette,
+            palette_next_ms: 0,
+            palette_since_ms: 0,
+        }
     }
 
     /// The current combination.
     pub fn combo(&self) -> &'static [Effect] {
         COMBOS[self.combo]
+    }
+
+    /// The current effects and palette.
+    pub fn look(&self) -> Look {
+        Look { effects: self.combo(), palette: PALETTES[self.palette] }
     }
 
     /// Advances to `now_ms`; returns the strengths to render with.
@@ -87,6 +120,20 @@ impl Director {
             let target = if self.combo().contains(&e) { 1.0 } else { 0.0 };
             let s = self.mix.get_mut(e);
             *s = if *s < target { (*s + step).min(target) } else { (*s - step).max(target) };
+        }
+        if self.palette_next_ms == 0 {
+            self.palette_next_ms = now_ms + PALETTE_MS;
+        } else if now_ms >= self.palette_next_ms {
+            // Fades on from wherever the last fade got to.
+            let from = if self.mix.tint.t >= 128 { self.mix.tint.to } else { self.mix.tint.from };
+            let k = self.rng.range(1, PALETTES.len() as i32) as usize;
+            self.palette = (self.palette + k) % PALETTES.len();
+            self.mix.tint = Tint { from, to: PALETTES[self.palette], t: 0 };
+            self.palette_since_ms = now_ms;
+            self.palette_next_ms = now_ms + PALETTE_MS;
+        }
+        if self.mix.tint.t < 256 {
+            self.mix.tint.t = ((now_ms - self.palette_since_ms) as f32 * 256.0 / FADE_MS).min(256.0) as u32;
         }
         self.mix
     }
@@ -122,5 +169,23 @@ mod tests {
         for e in [Effect::Swirl, Effect::Warp, Effect::Trails] {
             assert_eq!(on(&m, e), if d.combo().contains(&e) { 1.0 } else { 0.0 });
         }
+    }
+
+    #[test]
+    fn palettes_cycle_and_fade() {
+        let mut d = Director::new(7);
+        let first = d.look().palette;
+        assert_eq!(d.update(20).tint, Tint { from: first, to: first, t: 256 });
+        for t in (40..=PALETTE_MS + 1000).step_by(20) {
+            d.update(t);
+        }
+        let mid = d.update(PALETTE_MS + 1020).tint;
+        assert_eq!((mid.from, mid.to), (first, d.look().palette));
+        assert_ne!(mid.to, first);
+        assert!(mid.t > 0 && mid.t < 256);
+        for t in (PALETTE_MS + 1040..=PALETTE_MS + 3000).step_by(20) {
+            d.update(t);
+        }
+        assert_eq!(d.update(PALETTE_MS + 3020).tint.t, 256);
     }
 }

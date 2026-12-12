@@ -6,6 +6,7 @@
 - The world is a kaleidoscope: mirrored in both axes, so only one quadrant is computed for display.
 - Core 1 renders psychedelic HSV colour (time, density, distance from the centre, growth), blending between steps, gamma and temporal dithering.
 - Effects (swirl, radial warp, feedback trails) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
+- Palettes (natural, invert, grey, binary, thermal, duotone, posterize, complement) colour the finished picture, a new one every 20 s, fading over 2 s.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
@@ -19,6 +20,16 @@ The director runs one of these combinations at a time (None is the plain picture
 | ![No effect](docs/media/none.gif) | ![Warp](docs/media/warp.gif) | ![Swirl](docs/media/swirl.gif) | ![Trails](docs/media/trails.gif) |
 | **Warp + Trails** | **Swirl + Warp** | **Swirl + Trails** | |
 | ![Warp and trails](docs/media/warp-trails.gif) | ![Swirl and warp](docs/media/swirl-warp.gif) | ![Swirl and trails](docs/media/swirl-trails.gif) | |
+
+## Palettes
+
+The last layer: the director picks a new one every 20 s, out of step with the effects. The same scene in each (warp, 128 BPM; `cargo run --release -- palettes`):
+
+| Natural | Invert | Grey | Binary |
+|:---:|:---:|:---:|:---:|
+| ![Natural](docs/media/palette-natural.gif) | ![Invert](docs/media/palette-invert.gif) | ![Grey](docs/media/palette-grey.gif) | ![Binary](docs/media/palette-binary.gif) |
+| **Thermal** | **Duotone** | **Posterize** | **Complement** |
+| ![Thermal](docs/media/palette-thermal.gif) | ![Duotone](docs/media/palette-duotone.gif) | ![Posterize](docs/media/palette-posterize.gif) | ![Complement](docs/media/palette-complement.gif) |
 
 ## Build and flash
 
@@ -41,6 +52,7 @@ The same show in a window, reacting to the soundcard. Needs `../wled-audio-serve
     cargo run --release              # out/lenia.gif + stills
     cargo run --release -- species   # how each species' scenes end
     cargo run --release -- combos    # the effect clips above
+    cargo run --release -- palettes  # the palette clips above
 
 ## Credits
 

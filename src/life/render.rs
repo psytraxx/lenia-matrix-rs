@@ -3,7 +3,7 @@
 //! and mirrored into the four quadrants. Then three effects, each at the
 //! strength [`Mix`] gives (see [`super::effects`]): a swirl about each
 //! quadrant's centre, a radial warp (breathing lens, outward ripples, beat
-//! shockwaves) and feedback trails. With live audio, loudness sets the
+//! shockwaves) and feedback trails; last the palette ([`super::palette`]). With live audio, loudness sets the
 //! brightness, bass tightens the rings and drives the effects, and each beat
 //! jumps the hue and flashes.
 
@@ -326,6 +326,7 @@ impl Renderer {
                     b: px.b.max(ch(|p| p.b)),
                 };
                 self.next[y * Q + x] = px;
+                let px = mix.tint.apply(px);
                 // One colour, four mirrored pixels (each dithered at its own
                 // position).
                 let (mx, my) = (N - 1 - x, N - 1 - y);

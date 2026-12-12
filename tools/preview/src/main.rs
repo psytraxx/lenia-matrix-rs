@@ -8,6 +8,7 @@
 //!     cargo run --release -- frames        # 0.5 s frames across a change
 //!     cargo run --release -- bench         # step time on this machine
 //!     cargo run --release -- combos        # ../../docs/media/<combo>.gif, 5 s each, 128 BPM
+//!     cargo run --release -- palettes      # ../../docs/media/palette-<name>.gif, likewise
 //!
 //! Frames show the panel's 6-bit dithered levels at full brightness (the
 //! device dims via the OE window), drawn as round LED dots.
@@ -24,6 +25,7 @@ use std::time::Instant;
 use embedded_graphics::pixelcolor::{Rgb888, RgbColor};
 use life::audio::Audio;
 use life::effects::{COMBOS, Effect, Mix};
+use life::palette::{PALETTES, Tint};
 use life::ports::{AudioIn, Canvas, Profile};
 use life::render::{Cues, Renderer, Snapshot};
 use life::show::Show;
@@ -202,19 +204,41 @@ fn bench() {
     println!("{:.1} µs/step", t.elapsed().as_secs_f64() * 1e6 / n as f64);
 }
 
-/// One GIF per effect combination, each at full strength for `CLIP_S`
-/// seconds (after `WARMUP_S`), to the 128 BPM beat. Coloured for a monitor
-/// (as the desktop app shows it), where the README is seen.
+/// README clips: `CLIP_S` seconds (after `WARMUP_S`) to the 128 BPM beat,
+/// coloured for a monitor (as the desktop app shows it), where the README
+/// is seen.
+const CLIP_S: u32 = 5;
+const WARMUP_S: u32 = 2;
+const CLIP_FPS: u32 = 25;
+const MEDIA: &str = "../../docs/media";
+
+/// Writes one clip of a fresh world (`seed`) with `mix` held fixed.
+fn clip(path: &str, seed: u32, mix: Mix) {
+    let mut gif =
+        gif::Encoder::new(BufWriter::new(File::create(path).unwrap()), IMG as u16, IMG as u16, &[]).unwrap();
+    gif.set_repeat(gif::Repeat::Infinite).unwrap();
+    let audio = Beat(Cell::new(Audio::SILENT));
+    let mut r = Renderer::new(Profile { gamma: 1.0, planes: 8 });
+    let mut w = new_world(seed, None);
+    run_with(&mut w, WARMUP_S + CLIP_S, CLIP_FPS, &audio, |prev, cur, t, now, img| {
+        let cues = Cues { now_ms: now, audio: audio.audio(now), mix };
+        r.render(prev, cur, t, &cues, img);
+    }, |f, rgb| {
+        if f >= WARMUP_S * CLIP_FPS {
+            let mut frame = gif::Frame::from_rgb_speed(IMG as u16, IMG as u16, rgb, 10);
+            frame.delay = (100 / CLIP_FPS) as u16;
+            gif.write_frame(&frame).unwrap();
+        }
+    });
+    println!("wrote {path}");
+}
+
+/// One clip per effect combination, at full strength, natural colours.
 fn combos() {
-    const CLIP_S: u32 = 5;
-    const WARMUP_S: u32 = 2;
-    const FPS: u32 = 25;
-    let dir = "../../docs/media";
-    fs::create_dir_all(dir).unwrap();
+    fs::create_dir_all(MEDIA).unwrap();
     std::thread::scope(|s| {
         for (i, combo) in COMBOS.iter().enumerate() {
             s.spawn(move || {
-                let name = combo_name(combo);
                 let mut mix = Mix::default();
                 for e in combo.iter() {
                     match e {
@@ -223,25 +247,23 @@ fn combos() {
                         Effect::Trails => mix.trails = 1.0,
                     }
                 }
-                let path = format!("{dir}/{name}.gif");
-                let mut gif =
-                    gif::Encoder::new(BufWriter::new(File::create(&path).unwrap()), IMG as u16, IMG as u16, &[])
-                        .unwrap();
-                gif.set_repeat(gif::Repeat::Infinite).unwrap();
-                let audio = Beat(Cell::new(Audio::SILENT));
-                let mut r = Renderer::new(Profile { gamma: 1.0, planes: 8 });
-                let mut w = new_world(i as u32 * 31 + 5, None);
-                run_with(&mut w, WARMUP_S + CLIP_S, FPS, &audio, |prev, cur, t, now, img| {
-                    let cues = Cues { now_ms: now, audio: audio.audio(now), mix };
-                    r.render(prev, cur, t, &cues, img);
-                }, |f, rgb| {
-                    if f >= WARMUP_S * FPS {
-                        let mut frame = gif::Frame::from_rgb_speed(IMG as u16, IMG as u16, rgb, 10);
-                        frame.delay = (100 / FPS) as u16;
-                        gif.write_frame(&frame).unwrap();
-                    }
-                });
-                println!("wrote {path}");
+                clip(&format!("{MEDIA}/{}.gif", combo_name(combo)), i as u32 * 31 + 5, mix);
+            });
+        }
+    });
+}
+
+/// One clip per palette: the same scene with the warp, so only the colours
+/// differ.
+fn palettes() {
+    fs::create_dir_all(MEDIA).unwrap();
+    std::thread::scope(|s| {
+        for &palette in PALETTES {
+            s.spawn(move || {
+                let tint = Tint { from: palette, to: palette, t: 256 };
+                let mix = Mix { warp: 1.0, tint, ..Mix::default() };
+                let name = format!("{palette:?}").to_lowercase();
+                clip(&format!("{MEDIA}/palette-{name}.gif"), 36, mix);
             });
         }
     });
@@ -263,6 +285,7 @@ fn main() {
         Some("species") => species(),
         Some("bench") => bench(),
         Some("combos") => combos(),
+        Some("palettes") => palettes(),
         Some("frames") => {
             // Frames every 0.5 s across the first scene changes.
             fs::create_dir_all("out/frames").unwrap();
