@@ -8,7 +8,7 @@
 - Effects (swirl, radial warp, feedback trails, swish spin blur, red/cyan anaglyph double vision) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
 - Sparkle: twinkling stars on the creatures, bursting on beats (comet streaks with trails), switched on or off at random every 15 s over whatever else runs.
 - Palettes (natural, binary, thermal, duotone, posterize, complement) colour the finished picture, a new one every 20 s, fading over 2 s.
-- Symbols (om, lotus, eye, hamsa, dragon head, vortex) surface every 30 s for 6 s: inside the symbol the brightness flips, so it glows in the scene's colours and the creatures cut through it.
+- Symbols (om, lotus, eye, hamsa, dragon head, vortex) surface every 30 s for 6 s: inside the symbol the brightness flips, so it glows in a vivid colour opposite the scene's hue and the creatures cut through it.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
@@ -39,7 +39,7 @@ The last layer: the director picks a new one every 20 s, out of step with the ef
 
 ## Symbols
 
-A layer of its own, over everything else: every 30 s one surfaces (a different one each time), holds for 6 s and fades away. It isn't drawn on top: inside the symbol the brightness flips, capped at 60 % and coloured like the creatures nearby, so the symbol glows where the world is dark and the creatures cut dark holes through it. It breathes slowly and brightens on the beat. Each at full strength over the plain picture (`cargo run --release -- symbols`):
+A layer of its own, over everything else: every 30 s one surfaces (a different one each time), holds for 6 s and fades away. It isn't drawn on top: inside the symbol the brightness flips, up to 85 %, in one saturated colour opposite the scene's hue on the colour wheel (it drifts with the scene and jumps with it on the beat), so the symbol glows where the world is dark and the creatures cut dark holes through it. It breathes slowly and brightens on the beat. Each at full strength over the plain picture (`cargo run --release -- symbols`):
 
 | Om | Lotus | Eye | Hamsa |
 |:---:|:---:|:---:|:---:|

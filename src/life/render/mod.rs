@@ -201,7 +201,7 @@ impl Renderer {
             }
         }
         swish::pass(mix.swish, self.bass, echo, now_ms, &self.next, |i, px| self.shown[i] = mix.tint.apply(px));
-        let symbol = Symbol::new(mix.glyph, mix.symbol, echo, now_ms, &self.shown);
+        let symbol = Symbol::new(mix.glyph, mix.symbol, echo, now_ms, hue0);
         anaglyph::pass(mix.anaglyph, self.bass, echo, now_ms, &self.shown, |x, y, left, right| {
             // One colour per half, four mirrored pixels (each dithered at
             // its own position).
