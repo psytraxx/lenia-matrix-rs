@@ -41,9 +41,9 @@ The last layer: the director picks a new one every 20 s, out of step with the ef
 
 ## Desktop app (Linux, GPU)
 
-The same show full screen at 4K, reacting to the soundcard: the firmware's curator, director, effects and palettes, with the simulation and the drawing on the graphics card (wgpu, Vulkan). The world is 2048×2048 cells instead of 64×64, with the rule and the creatures scaled up to match, so the scenes play out as on the panel (same species, same scene lengths), in about one cell per pixel. On a Radeon RX 9060 XT: 60 fps at 3840×2160, a Lenia step in 2-4 ms.
+The same show full screen at 4K, reacting to the soundcard: the firmware's curator, director, effects and palettes, with the simulation and the drawing on the graphics card (wgpu, Vulkan). The world is 2048×2048 cells instead of 64×64, with the rule and the creatures scaled up to match, so the scenes play out as on the panel (same species, same scene lengths), shown as a giant LED wall: 256 round LEDs per screen height (about 8 pixels apart at 4K), one colour each. On a Radeon RX 9060 XT: 60 fps at 3840×2160, a Lenia step in 2-4 ms.
 
-![The desktop app at 4K](docs/media/desktop-4k.jpg)
+![The desktop app at 4K (a crop at full resolution)](docs/media/desktop-4k.jpg)
 
 Needs `../wled-audio-server-rs` next to this repo (capture and analysis).
 

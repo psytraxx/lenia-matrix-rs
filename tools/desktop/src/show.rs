@@ -17,6 +17,12 @@ use crate::life::{N, Q};
 
 /// Palette colour cube side.
 const LUT: u32 = 64;
+/// The screen is an LED wall of this many LEDs per panel cell each way
+/// (256 across the world: about 8 pixels apart at 4K), each a dot `DOT`
+/// of the pitch wide, with a `GLOW` around it.
+const LEDS: f32 = 4.0;
+const DOT: f32 = 0.8;
+const GLOW: f32 = 0.12;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -73,6 +79,9 @@ fn prelude() -> String {
         f("BEAT_WAVE_WIDTH", render::BEAT_WAVE_WIDTH),
         f("TAU", render::TAU),
         i("DARK", DARK as i64),
+        f("LEDS", LEDS),
+        f("DOT", DOT),
+        f("GLOW", GLOW),
         i("LUT", LUT as i64),
         i("PALETTES", PALETTES.len() as i64),
     ]
