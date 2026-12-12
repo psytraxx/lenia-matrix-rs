@@ -6,6 +6,7 @@
 - The world is a kaleidoscope: mirrored in both axes, so only one quadrant is computed for display.
 - Core 1 renders psychedelic HSV colour (time, density, distance from the centre, growth), blending between steps, gamma and temporal dithering.
 - Effects (swirl, radial warp, feedback trails) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
+- Sparkle: twinkling stars on the creatures, bursting on beats (comet streaks with trails), switched on or off at random every 15 s over whatever else runs.
 - Palettes (natural, binary, thermal, duotone, posterize, complement) colour the finished picture, a new one every 20 s, fading over 2 s.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
@@ -18,8 +19,10 @@ The director runs one of these combinations at a time (None is the plain picture
 | None | Warp | Swirl | Trails |
 |:---:|:---:|:---:|:---:|
 | ![No effect](docs/media/none.gif) | ![Warp](docs/media/warp.gif) | ![Swirl](docs/media/swirl.gif) | ![Trails](docs/media/trails.gif) |
-| **Warp + Trails** | **Swirl + Warp** | **Swirl + Trails** | |
-| ![Warp and trails](docs/media/warp-trails.gif) | ![Swirl and warp](docs/media/swirl-warp.gif) | ![Swirl and trails](docs/media/swirl-trails.gif) | |
+| **Warp + Trails** | **Swirl + Warp** | **Swirl + Trails** | **Sparkle** |
+| ![Warp and trails](docs/media/warp-trails.gif) | ![Swirl and warp](docs/media/swirl-warp.gif) | ![Swirl and trails](docs/media/swirl-trails.gif) | ![Sparkle](docs/media/sparkle.gif) |
+
+Sparkle is not one of the combinations: it comes and goes on its own (a coin toss every 15 s), over any of them.
 
 ## Palettes
 

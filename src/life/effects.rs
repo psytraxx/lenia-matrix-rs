@@ -30,6 +30,9 @@ pub const COMBOS: &[&[Effect]] = &[
 ];
 /// How long a combination stays.
 pub const SWITCH_MS: u64 = 30_000;
+/// How often sparkle is switched on or off by a coin toss, on its own, over
+/// whatever effects and palette run.
+pub const SPARKLE_MS: u64 = 15_000;
 /// How long a palette stays (out of step with the effects, so the two
 /// layers recombine).
 pub const PALETTE_MS: u64 = 20_000;
@@ -44,6 +47,7 @@ pub struct Mix {
     pub swirl: f32,
     pub warp: f32,
     pub trails: f32,
+    pub sparkle: f32,
     pub tint: Tint,
 }
 
@@ -52,6 +56,7 @@ pub struct Mix {
 pub struct Look {
     pub effects: &'static [Effect],
     pub palette: Palette,
+    pub sparkle: bool,
 }
 
 impl Mix {
@@ -65,7 +70,8 @@ impl Mix {
 }
 
 /// Picks a random combination every `SWITCH_MS` and a random palette every
-/// `PALETTE_MS` (never the same twice in a row) and fades toward them.
+/// `PALETTE_MS` (never the same twice in a row), tosses sparkle on or off
+/// every `SPARKLE_MS`, and fades toward them.
 pub struct Director {
     rng: Rng,
     combo: usize,
@@ -75,6 +81,8 @@ pub struct Director {
     palette: usize,
     palette_next_ms: u64,
     palette_since_ms: u64,
+    sparkle: bool,
+    sparkle_next_ms: u64,
 }
 
 impl Director {
@@ -83,15 +91,18 @@ impl Director {
         let combo = rng.range(0, COMBOS.len() as i32) as usize;
         let palette = rng.range(0, PALETTES.len() as i32) as usize;
         let tint = Tint { from: PALETTES[palette], to: PALETTES[palette], t: 256 };
+        let sparkle = rng.next_u32() & 1 == 1;
         Self {
             rng,
             combo,
-            mix: Mix { tint, ..Mix::default() },
+            mix: Mix { tint, sparkle: if sparkle { 1.0 } else { 0.0 }, ..Mix::default() },
             next_ms: 0,
             last_ms: 0,
             palette,
             palette_next_ms: 0,
             palette_since_ms: 0,
+            sparkle,
+            sparkle_next_ms: 0,
         }
     }
 
@@ -102,7 +113,7 @@ impl Director {
 
     /// The current effects and palette.
     pub fn look(&self) -> Look {
-        Look { effects: self.combo(), palette: PALETTES[self.palette] }
+        Look { effects: self.combo(), palette: PALETTES[self.palette], sparkle: self.sparkle }
     }
 
     /// Advances to `now_ms`; returns the strengths to render with.
@@ -121,6 +132,15 @@ impl Director {
             let s = self.mix.get_mut(e);
             *s = if *s < target { (*s + step).min(target) } else { (*s - step).max(target) };
         }
+        if self.sparkle_next_ms == 0 {
+            self.sparkle_next_ms = now_ms + SPARKLE_MS;
+        } else if now_ms >= self.sparkle_next_ms {
+            self.sparkle = self.rng.next_u32() & 1 == 1;
+            self.sparkle_next_ms = now_ms + SPARKLE_MS;
+        }
+        let target = if self.sparkle { 1.0 } else { 0.0 };
+        let s = &mut self.mix.sparkle;
+        *s = if *s < target { (*s + step).min(target) } else { (*s - step).max(target) };
         if self.palette_next_ms == 0 {
             self.palette_next_ms = now_ms + PALETTE_MS;
         } else if now_ms >= self.palette_next_ms {
@@ -169,6 +189,19 @@ mod tests {
         for e in [Effect::Swirl, Effect::Warp, Effect::Trails] {
             assert_eq!(on(&m, e), if d.combo().contains(&e) { 1.0 } else { 0.0 });
         }
+    }
+
+    #[test]
+    fn sparkle_comes_and_goes() {
+        let mut d = Director::new(3);
+        let (mut on, mut off) = (false, false);
+        for t in (20..=SPARKLE_MS * 20).step_by(20) {
+            let m = d.update(t);
+            assert!((0.0..=1.0).contains(&m.sparkle));
+            on |= m.sparkle == 1.0;
+            off |= m.sparkle == 0.0;
+        }
+        assert!(on && off);
     }
 
     #[test]

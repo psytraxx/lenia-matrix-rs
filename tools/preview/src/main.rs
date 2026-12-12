@@ -233,7 +233,8 @@ fn clip(path: &str, seed: u32, mix: Mix) {
     println!("wrote {path}");
 }
 
-/// One clip per effect combination, at full strength, natural colours.
+/// One clip per effect combination, at full strength, natural colours; and
+/// one of sparkle on its own.
 fn combos() {
     fs::create_dir_all(MEDIA).unwrap();
     std::thread::scope(|s| {
@@ -250,6 +251,7 @@ fn combos() {
                 clip(&format!("{MEDIA}/{}.gif", combo_name(combo)), i as u32 * 31 + 5, mix);
             });
         }
+        s.spawn(|| clip(&format!("{MEDIA}/sparkle.gif"), 77, Mix { sparkle: 1.0, ..Mix::default() }));
     });
 }
 
