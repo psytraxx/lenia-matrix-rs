@@ -12,6 +12,10 @@ pub fn sqrt(x: f32) -> f32 {
     libm::sqrtf(x)
 }
 
+pub fn sin(x: f32) -> f32 {
+    libm::sinf(x)
+}
+
 pub fn floor(x: f32) -> f32 {
     libm::floorf(x)
 }

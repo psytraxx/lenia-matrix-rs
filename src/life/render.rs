@@ -1,12 +1,13 @@
 //! Turns snapshots into colours: full-saturation hue from time, density,
 //! distance from the centre and growth, blended between the last two steps
-//! and mirrored into the four quadrants. With live audio, loudness sets the
+//! and mirrored into the four quadrants. A radial warp (breathing lens and
+//! outward ripples) bends the whole picture every frame. With live audio, loudness sets the
 //! brightness, bass tightens the rings, and each beat jumps the hue and
 //! flashes.
 
 use super::audio::Audio;
 use super::canvas::{Canvas, Output};
-use super::util::sqrt;
+use super::util::{sin, sqrt};
 use super::{N, Q};
 
 /// One full trip around the colour wheel.
@@ -21,6 +22,34 @@ const HUE_PER_CELL: i32 = 28;
 const HUE_PER_GROWTH: i32 = 2;
 /// Hue offset between species (by `Species::hue`).
 const HUE_PER_SPECIES: i32 = 300;
+/// Warp: the picture breathes (zooms by up to `LENS`, one cycle per
+/// `LENS_MS`) and ripples outward (`RIPPLE` cells deep, a wave every
+/// `RIPPLE_LENGTH` cells, one wave per `RIPPLE_MS`). Both depend only on the
+/// distance from the centre, so the kaleidoscope symmetry holds.
+const LENS: f32 = 0.12;
+const LENS_MS: u64 = 4000;
+const RIPPLE: f32 = 1.5;
+const RIPPLE_LENGTH: f32 = 12.0;
+const RIPPLE_MS: u64 = 1500;
+const TAU: f32 = core::f32::consts::TAU;
+/// Audio warp: bass zooms in by up to `BASS_ZOOM` and deepens the
+/// breathing by up to `1 + BASS_LENS` times (smoothed by `BASS_SMOOTH` per
+/// frame); each beat sends a bulge `BEAT_PUSH` cells deep and
+/// `BEAT_WAVE_WIDTH` cells wide out from the centre, crossing the panel in
+/// `BEAT_WAVE_MS` while it fades.
+const BASS_ZOOM: f32 = 0.15;
+const BASS_LENS: f32 = 2.0;
+const BASS_SMOOTH: f32 = 0.3;
+const BEAT_PUSH: f32 = 3.0;
+const BEAT_WAVE_WIDTH: f32 = 5.0;
+const BEAT_WAVE_MS: u64 = 600;
+/// Centre to corner, in cells.
+const REACH: f32 = core::f32::consts::FRAC_1_SQRT_2 * N as f32;
+/// The warp is tabulated per frame over the radius in steps of 1/`RSTEPS`
+/// cell (float sqrt, sin and division are software on the S3).
+const RSTEPS: f32 = 4.0;
+const RTABLE: usize = 184; // > (centre to corner) · RSTEPS
+
 /// Audio: brightness (of 256) at silence and full loudness; a beat flashes
 /// to full and fades over `BEAT_MS`, and jumps the hue by `HUE_PER_BEAT`.
 const QUIET_GAIN: u32 = 70;
@@ -69,17 +98,29 @@ impl Snapshot {
         Snapshot { a: [0; Q * Q], g: [0; Q * Q], hue: 0 };
 }
 
+/// Folds a panel coordinate (any integer) into the top-left quadrant: the
+/// world wraps around (a torus) and mirrors at both centre lines.
+#[inline(always)]
+fn fold(v: i32) -> usize {
+    // N is a power of two: masking is the Euclidean remainder.
+    let v = (v & (N as i32 - 1)) as usize;
+    if v >= Q { N - 1 - v } else { v }
+}
+
 /// Gamma for the panel.
 pub const GAMMA: f32 = 2.0;
 
 pub struct Renderer {
     out: Output,
-    /// Distance of each quadrant cell from the panel centre, in cells.
+    /// Distance of each quadrant cell from the panel centre, in 1/`RSTEPS`
+    /// cells.
     radius: [u8; Q * Q],
     /// Beats seen, when the last one came, and the hue jumps so far.
     beats: u32,
     beat_ms: u64,
     beat_hue: i32,
+    /// Smoothed bass, 0..=1.
+    bass: f32,
 }
 
 impl Renderer {
@@ -88,9 +129,9 @@ impl Renderer {
         for (i, r) in radius.iter_mut().enumerate() {
             let c = (N as f32 - 1.0) / 2.0;
             let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
-            *r = sqrt(dx * dx + dy * dy) as u8;
+            *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
         }
-        Self { out: Output::new(GAMMA, planes), radius, beats: 0, beat_ms: 0, beat_hue: 0 }
+        Self { out: Output::new(GAMMA, planes), radius, beats: 0, beat_ms: 0, beat_hue: 0, bass: 0.0 }
     }
 
     /// Draws `prev` blended toward `cur` by `t` (0..=256); `now_ms` drives
@@ -126,16 +167,66 @@ impl Renderer {
         let hue0 = ((now_ms % HUE_PERIOD_MS) * HUE as u64 / HUE_PERIOD_MS) as i32
             + cur.hue as i32 * HUE_PER_SPECIES
             + self.beat_hue;
+        // Warp phases, reduced in integer ms so they stay precise.
+        let bass = audio.map_or(0.0, |au| au.bass as f32 / 255.0);
+        self.bass += (bass - self.bass) * BASS_SMOOTH;
+        let lens = LENS * (1.0 + BASS_LENS * self.bass) * sin(TAU * (now_ms % LENS_MS) as f32 / LENS_MS as f32)
+            + BASS_ZOOM * self.bass;
+        // The beat's shockwave: where its front is, and how deep it still is.
+        let age = now_ms.saturating_sub(self.beat_ms);
+        let (front, push) = if audio.is_some() && age < BEAT_WAVE_MS {
+            let f = age as f32 / BEAT_WAVE_MS as f32;
+            (f * (REACH + BEAT_WAVE_WIDTH), BEAT_PUSH * (1.0 - f))
+        } else {
+            (0.0, 0.0)
+        };
+        let phase = TAU * (now_ms % RIPPLE_MS) as f32 / RIPPLE_MS as f32;
+        // Per radius: the factor to scale a cell's offset from the centre by,
+        // and the warped radius in whole cells (for the colour rings).
+        let mut warp = [(1.0f32, 0i32); RTABLE];
+        for (j, w) in warp.iter_mut().enumerate().skip(1) {
+            let r = j as f32 / RSTEPS;
+            let mut rs = r * (1.0 - lens) - RIPPLE * sin(TAU * r / RIPPLE_LENGTH - phase);
+            let d = (r - front) / BEAT_WAVE_WIDTH;
+            if d.abs() < 1.0 {
+                // Smooth bump: sampling nearer the centre pushes the
+                // picture outward.
+                let b = 1.0 - d * d;
+                rs -= push * b * b;
+            }
+            *w = (rs / r, rs as i32);
+        }
+        // Density (0..=255) and growth of each quadrant cell, between steps:
+        // blended once, sampled four times by the warp.
+        let mut field = [(0i16, 0i16); Q * Q];
+        for (i, f) in field.iter_mut().enumerate() {
+            let (a0, a1) = (prev.a[i] as i32, cur.a[i] as i32);
+            let (g0, g1) = (prev.g[i] as i32, cur.g[i] as i32);
+            *f = (((a0 + (a1 - a0) * t / 256) >> 8) as i16, (g0 + (g1 - g0) * t / 256) as i16);
+        }
+        let cell = |i: usize| (field[i].0 as i32, field[i].1 as i32);
         self.out.next_frame();
+        let c = (N as f32 - 1.0) / 2.0;
         for y in 0..Q {
             for x in 0..Q {
-                let i = y * Q + x;
-                let (a0, a1) = (prev.a[i] as i32, cur.a[i] as i32);
-                let a = (a0 + (a1 - a0) * t / 256) as u32;
-                let (g0, g1) = (prev.g[i] as i32, cur.g[i] as i32);
-                let g = g0 + (g1 - g0) * t / 256;
-                let d = a >> 8;
-                let h = hue0 + d as i32 * HUE_PER_DENSITY + self.radius[i] as i32 * per_cell + g * HUE_PER_GROWTH;
+                // Sample at the warped radius, along the same ray, in
+                // 1/256 cells (offset by N so truncation floors).
+                let (k, rs) = warp[self.radius[y * Q + x] as usize];
+                let sx = ((c + (x as f32 - c) * k + N as f32) * 256.0) as i32;
+                let sy = ((c + (y as f32 - c) * k + N as f32) * 256.0) as i32;
+                let (tx, ty) = (sx & 255, sy & 255);
+                let (x0, y0) = ((sx >> 8) - N as i32, (sy >> 8) - N as i32);
+                let (xa, xb, ya, yb) = (fold(x0), fold(x0 + 1), fold(y0) * Q, fold(y0 + 1) * Q);
+                let (c00, c10, c01, c11) = (cell(xa + ya), cell(xb + ya), cell(xa + yb), cell(xb + yb));
+                let lerp2 = |v00: i32, v10: i32, v01: i32, v11: i32| {
+                    let top = v00 * (256 - tx) + v10 * tx;
+                    let bottom = v01 * (256 - tx) + v11 * tx;
+                    (top * (256 - ty) + bottom * ty) >> 16
+                };
+                let d = lerp2(c00.0, c10.0, c01.0, c11.0) as u32;
+                let g = lerp2(c00.1, c10.1, c01.1, c11.1);
+                // The colour rings follow the warp too.
+                let h = hue0 + d as i32 * HUE_PER_DENSITY + rs * per_cell + g * HUE_PER_GROWTH;
                 // Bright quickly, white-hot cores.
                 let v = ((d * 3 / 2).min(255) * gain) >> 8;
                 let s = 255 - d.saturating_sub(200) * 2;
