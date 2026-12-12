@@ -59,6 +59,17 @@ fn bump(r: f32) -> f32 {
     if r <= 0.0 || r >= 1.0 { 0.0 } else { exp(4.0 - 1.0 / (r * (1.0 - r))) }
 }
 
+/// The kernel (before normalising) at distance `d`, in units of the radius:
+/// `rings` concentric bumps of heights `beta`, zero from `d = 1` on.
+pub fn kernel(d: f32, p: &Params) -> f32 {
+    if d >= 1.0 {
+        return 0.0;
+    }
+    let br = d * p.rings.clamp(1, 4) as f32;
+    let i = floor(br);
+    p.beta[i as usize] * bump(br - i)
+}
+
 impl Lenia {
     pub const EMPTY: Lenia = Lenia {
         a: [0.0; N * N],
@@ -82,21 +93,13 @@ impl Lenia {
         for (i, g) in self.glut.iter_mut().enumerate() {
             *g = growth(self.glut_lo + i as f32 / self.glut_scale, p.mu, p.sigma);
         }
-        let rings = p.rings.clamp(1, 4) as usize;
         let mut sum = 0.0;
         for y in 0..N {
             for x in 0..N {
                 // Signed torus offsets, so the kernel is centred on cell 0.
                 let dx = if x < N / 2 { x as f32 } else { x as f32 - N as f32 };
                 let dy = if y < N / 2 { y as f32 } else { y as f32 - N as f32 };
-                let d = sqrt(dx * dx + dy * dy) / p.r;
-                let k = if d < 1.0 {
-                    let br = d * rings as f32;
-                    let i = floor(br);
-                    p.beta[i as usize] * bump(br - i)
-                } else {
-                    0.0
-                };
+                let k = kernel(sqrt(dx * dx + dy * dy) / p.r, &p);
                 sum += k;
                 self.work[y * N + x] = C { re: k, im: 0.0 };
             }

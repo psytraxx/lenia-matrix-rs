@@ -13,6 +13,9 @@ const FX: u32 = 4;
 /// darkest levels neighbouring steps differ by 30-100 % in light, so
 /// dithering there reads as shimmer rather than smoothness.
 const DITHER_FROM_STEPS: u32 = 3;
+/// Channels below this 8-bit level stay off, so dark colours don't pick up
+/// a tint from a near-zero channel.
+pub const DARK: usize = 24;
 /// 4×4 ordered-dither thresholds (each value 0..16 once per tile).
 const BAYER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 /// Per-frame threshold rotation; odd, so each pixel visits all 16 thresholds
@@ -42,9 +45,7 @@ impl Output {
         let mut lut = [0u16; 256];
         for (i, v) in lut.iter_mut().enumerate() {
             let mut lin = (powf(i as f32 / 255.0, gamma) * (255 << FX) as f32 + 0.5) as u32;
-            if i < 24 {
-                // Very small channels stay off, so dark colours don't pick up
-                // a tint from a near-zero channel.
+            if i < DARK {
                 lin = 0;
             } else if lin < step {
                 // Faint but meant-to-be-visible values never vanish.

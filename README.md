@@ -9,7 +9,7 @@
 - Sparkle: twinkling stars on the creatures, bursting on beats (comet streaks with trails), switched on or off at random every 15 s over whatever else runs.
 - Palettes (natural, binary, thermal, duotone, posterize, complement) colour the finished picture, a new one every 20 s, fading over 2 s.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
-- Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
+- Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`), and the curator runs any simulation behind a third (`Field`, `src/life/world.rs`). The device plugs in WiFi AudioSync, the HUB75 framebuffer and the CPU Lenia; the desktop app plugs in the soundcard and a GPU field and renderer.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
 
 ## Effects
@@ -39,15 +39,21 @@ The last layer: the director picks a new one every 20 s, out of step with the ef
     . ~/export-esp.sh
     cargo run --release
 
-## Desktop app (Linux)
+## Desktop app (Linux, GPU)
 
-The same show in a window, reacting to the soundcard. Needs `../wled-audio-server-rs` next to this repo (capture and analysis).
+The same show full screen at 4K, reacting to the soundcard: the firmware's curator, director, effects and palettes, with the simulation and the drawing on the graphics card (wgpu, Vulkan). The world is 2048×2048 cells instead of 64×64, with the rule and the creatures scaled up to match, so the scenes play out as on the panel (same species, same scene lengths), in about one cell per pixel. On a Radeon RX 9060 XT: 60 fps at 3840×2160, a Lenia step in 2-4 ms.
+
+![The desktop app at 4K](docs/media/desktop-4k.jpg)
+
+Needs `../wled-audio-server-rs` next to this repo (capture and analysis).
 
     cd tools/desktop
     cargo run --release              # whatever the computer is playing (monitor of the default output)
     cargo run --release -- choose    # pick an input from a list
     cargo run --release -- <input>   # an input by name
-    cargo run --release -- record 180 lenia.mp4   # 3 min video of the show with the music (needs ffmpeg)
+    cargo run --release -- record 180 lenia.mp4   # 3 min 4K video of the show with the music (ffmpeg with VAAPI)
+
+F or F11 toggles full screen, Esc or Q quits.
 
 ## Preview on the desktop
 

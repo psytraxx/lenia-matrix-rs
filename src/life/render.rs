@@ -10,89 +10,90 @@
 use super::audio::Audio;
 use super::canvas::Output;
 use super::effects::Mix;
+use super::palette::Tint;
 use super::ports::{Canvas, Profile};
 use super::util::{cos, hash, sin, sqrt};
 use super::{N, Q};
 
 /// One full trip around the colour wheel.
-const HUE_PERIOD_MS: u64 = 12_000;
+pub const HUE_PERIOD_MS: u64 = 12_000;
 /// Hue units: 6 sectors of 256.
-const HUE: i32 = 6 * 256;
+pub const HUE: i32 = 6 * 256;
 /// Hue gained per density level (0..=255): contour bands across a creature.
-const HUE_PER_DENSITY: i32 = 3;
+pub const HUE_PER_DENSITY: i32 = 3;
 /// Hue gained per cell of distance from the centre: concentric rings.
-const HUE_PER_CELL: i32 = 28;
+pub const HUE_PER_CELL: i32 = 28;
 /// Hue swing from growth (-127..=127): growing fronts vs decaying tails.
-const HUE_PER_GROWTH: i32 = 2;
+pub const HUE_PER_GROWTH: i32 = 2;
 /// Hue offset between species (by `Species::hue`).
-const HUE_PER_SPECIES: i32 = 300;
+pub const HUE_PER_SPECIES: i32 = 300;
 /// Warp: the picture breathes (zooms by up to `LENS`, one cycle per
 /// `LENS_MS`) and ripples outward (`RIPPLE` cells deep, a wave every
 /// `RIPPLE_LENGTH` cells, one wave per `RIPPLE_MS`). Both depend only on the
 /// distance from the centre, so the kaleidoscope symmetry holds.
-const LENS: f32 = 0.12;
-const LENS_MS: u64 = 4000;
-const RIPPLE: f32 = 1.5;
-const RIPPLE_LENGTH: f32 = 12.0;
-const RIPPLE_MS: u64 = 1500;
-const TAU: f32 = core::f32::consts::TAU;
+pub const LENS: f32 = 0.12;
+pub const LENS_MS: u64 = 4000;
+pub const RIPPLE: f32 = 1.5;
+pub const RIPPLE_LENGTH: f32 = 12.0;
+pub const RIPPLE_MS: u64 = 1500;
+pub const TAU: f32 = core::f32::consts::TAU;
 /// Audio warp: bass zooms in by up to `BASS_ZOOM` and deepens the
 /// breathing by up to `1 + BASS_LENS` times (smoothed by `BASS_SMOOTH` per
 /// frame); each beat sends a bulge `BEAT_PUSH` cells deep and
 /// `BEAT_WAVE_WIDTH` cells wide out from the centre, crossing the panel in
 /// `BEAT_WAVE_MS` while it fades.
-const BASS_ZOOM: f32 = 0.15;
-const BASS_LENS: f32 = 2.0;
-const BASS_SMOOTH: f32 = 0.3;
-const BEAT_PUSH: f32 = 3.0;
-const BEAT_WAVE_WIDTH: f32 = 5.0;
-const BEAT_WAVE_MS: u64 = 600;
+pub const BASS_ZOOM: f32 = 0.15;
+pub const BASS_LENS: f32 = 2.0;
+pub const BASS_SMOOTH: f32 = 0.3;
+pub const BEAT_PUSH: f32 = 3.0;
+pub const BEAT_WAVE_WIDTH: f32 = 5.0;
+pub const BEAT_WAVE_MS: u64 = 600;
 /// Swirl, in quadrant coordinates (so the mirrors make four vortices,
 /// turning alternately): cells twist about the quadrant's centre by up to
 /// `SWIRL` radians, fading out at `SWIRL_RADIUS` cells, swinging back and
 /// forth once per `SWIRL_MS`; bass twists up to `1 + BASS_SWIRL` times
 /// harder.
-const SWIRL: f32 = 1.2;
-const SWIRL_RADIUS: f32 = 18.0;
-const SWIRL_MS: u64 = 6000;
-const BASS_SWIRL: f32 = 1.0;
+pub const SWIRL: f32 = 1.2;
+pub const SWIRL_RADIUS: f32 = 18.0;
+pub const SWIRL_MS: u64 = 6000;
+pub const BASS_SWIRL: f32 = 1.0;
 /// Swirl table size: > (quadrant centre to corner) · RSTEPS.
-const QTABLE: usize = 92;
+pub const QTABLE: usize = 92;
 /// Centre to corner, in cells.
-const REACH: f32 = core::f32::consts::FRAC_1_SQRT_2 * N as f32;
+pub const REACH: f32 = core::f32::consts::FRAC_1_SQRT_2 * N as f32;
 /// Feedback: the previous frame, zoomed outward by `TRAIL_ZOOM` per second
 /// and faded with time constant `TRAIL_MS`, stays wherever it is brighter
 /// than the new picture: glowing afterimages that stream out of the centre.
-const TRAIL_ZOOM: f32 = 0.25;
-const TRAIL_MS: f32 = 400.0;
+pub const TRAIL_ZOOM: f32 = 0.25;
+pub const TRAIL_MS: f32 = 400.0;
 /// Audio feedback: bass speeds the outward stream up to `1 + BASS_TRAIL`
 /// times; a beat makes trails last up to `1 + BEAT_TRAIL` times longer,
 /// easing back over `BEAT_MS`.
-const BASS_TRAIL: f32 = 3.0;
-const BEAT_TRAIL: f32 = 2.0;
+pub const BASS_TRAIL: f32 = 3.0;
+pub const BEAT_TRAIL: f32 = 2.0;
 /// Sparkle: lit cells (density over `SPARKLE_MIN`) twinkle as small stars
 /// (the cell, and its four neighbours at `1/SPARKLE_ARM`), each flaring and
 /// fading over `TWINKLE_MS`; a cell starts one with a chance of
 /// `SPARKLE_RATE` in 256 per twinkle, up to `SPARKLE_BEAT` more right after
 /// a beat (easing back over `SPARKLE_BEAT_MS`). Drawn before the trails
 /// are stored, so with trails they stream out like comets.
-const TWINKLE_MS: u32 = 600;
-const SPARKLE_RATE: u32 = 10;
-const SPARKLE_BEAT: u32 = 64;
-const SPARKLE_BEAT_MS: u64 = 600;
-const SPARKLE_MIN: i16 = 24;
-const SPARKLE_ARM: u32 = 3;
+pub const TWINKLE_MS: u32 = 600;
+pub const SPARKLE_RATE: u32 = 10;
+pub const SPARKLE_BEAT: u32 = 64;
+pub const SPARKLE_BEAT_MS: u64 = 600;
+pub const SPARKLE_MIN: i16 = 24;
+pub const SPARKLE_ARM: u32 = 3;
 /// The warp is tabulated per frame over the radius in steps of 1/`RSTEPS`
 /// cell (float sqrt, sin and division are software on the S3).
-const RSTEPS: f32 = 4.0;
-const RTABLE: usize = 184; // > (centre to corner) · RSTEPS
+pub const RSTEPS: f32 = 4.0;
+pub const RTABLE: usize = 184; // > (centre to corner) · RSTEPS
 
 /// Audio: brightness (of 256) at silence and full loudness; a beat flashes
 /// to full and fades over `BEAT_MS`, and jumps the hue by `HUE_PER_BEAT`.
-const QUIET_GAIN: u32 = 70;
-const LOUD_GAIN: u32 = 200;
-const BEAT_MS: u64 = 300;
-const HUE_PER_BEAT: i32 = HUE / 8;
+pub const QUIET_GAIN: u32 = 70;
+pub const LOUD_GAIN: u32 = 200;
+pub const BEAT_MS: u64 = 300;
+pub const HUE_PER_BEAT: i32 = HUE / 8;
 
 /// Full-saturation-ish HSV to RGB: `h` in 0..HUE, `s` and `v` in 0..=255.
 fn hsv(h: i32, s: u32, v: u32) -> Px {
@@ -155,62 +156,57 @@ pub struct Cues {
     pub mix: Mix,
 }
 
-pub struct Renderer {
-    out: Output,
-    /// Distance of each quadrant cell from the panel centre, in 1/`RSTEPS`
-    /// cells.
-    radius: [u8; Q * Q],
-    /// Distance of each quadrant cell from the quadrant's centre, in
-    /// 1/`RSTEPS` cells.
-    qradius: [u8; Q * Q],
-    /// Beats seen, when the last one came, and the hue jumps so far.
+/// A frame's values worked out from its [`Cues`]: everything but the work
+/// per cell. Shared by the renderers: the CPU one below, and the desktop
+/// app's GPU shaders.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Frame {
+    pub now_ms: u64,
+    /// Brightness, of 256: loudness, and the beat's flash.
+    pub gain: u32,
+    /// Hue base (drift, species, beats) and hue per cell of distance from
+    /// the centre (bass tightens the rings).
+    pub hue0: i32,
+    pub per_cell: i32,
+    /// Warp: zoom, ripple depth (cells) and phase, and the beat bulge's
+    /// front and depth (cells).
+    pub lens: f32,
+    pub ripple: f32,
+    pub phase: f32,
+    pub front: f32,
+    pub push: f32,
+    /// Swirl angle at the quadrant centre, radians.
+    pub twist: f32,
+    /// Trail zoom since the last frame, and how much of the trail stays
+    /// (of 256).
+    pub zoom: f32,
+    pub fade: u32,
+    /// Sparkle strength (of 256) and chance (of 256 per twinkle).
+    pub sparkle: u32,
+    pub sparkle_rate: u32,
+    pub tint: Tint,
+}
+
+/// What a renderer remembers between frames: the beats, the smoothed bass
+/// and when the last frame was drawn.
+pub struct Pulse {
     beats: u32,
     beat_ms: u64,
     beat_hue: i32,
     /// Smoothed bass, 0..=1.
     bass: f32,
-    /// The last frame's colours over the quadrant (feedback), the buffer
-    /// the next frame is written to, and when the last frame was drawn.
-    trail: [Px; Q * Q],
-    next: [Px; Q * Q],
     last_ms: u64,
 }
 
-impl Renderer {
-    pub fn new(profile: Profile) -> Self {
-        let mut radius = [0u8; Q * Q];
-        for (i, r) in radius.iter_mut().enumerate() {
-            let c = (N as f32 - 1.0) / 2.0;
-            let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
-            *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
-        }
-        let mut qradius = [0u8; Q * Q];
-        for (i, r) in qradius.iter_mut().enumerate() {
-            let c = (Q as f32 - 1.0) / 2.0;
-            let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
-            *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
-        }
-        Self { out: Output::new(profile), radius, qradius, beats: 0, beat_ms: 0, beat_hue: 0,
-            bass: 0.0,
-            trail: [Px { r: 0, g: 0, b: 0 }; Q * Q],
-            next: [Px { r: 0, g: 0, b: 0 }; Q * Q],
-            last_ms: 0,
-        }
+impl Pulse {
+    pub const fn new() -> Self {
+        Self { beats: 0, beat_ms: 0, beat_hue: 0, bass: 0.0, last_ms: 0 }
     }
 
-    /// Draws `prev` blended toward `cur` by `t` (0..=256), as `cues` say. In IRAM on the device, like the simulation's hot loops.
-    #[cfg_attr(target_os = "none", unsafe(link_section = ".rwtext.render"))]
-    #[inline(never)]
-    pub fn render<C: Canvas>(
-        &mut self,
-        prev: &Snapshot,
-        cur: &Snapshot,
-        t: u32,
-        cues: &Cues,
-        canvas: &mut C,
-    ) {
+    /// The values for a frame drawn with `cues`, of a species with hue
+    /// offset step `hue`.
+    pub fn frame(&mut self, cues: &Cues, hue: u8) -> Frame {
         let (now_ms, audio, mix) = (cues.now_ms, cues.audio.as_ref(), cues.mix);
-        let t = t.min(256) as i32;
         let (gain, per_cell) = match audio {
             Some(au) => {
                 if au.beats != self.beats {
@@ -227,7 +223,7 @@ impl Renderer {
         };
         // Hue base: drifting with time, offset per species and by beats.
         let hue0 = ((now_ms % HUE_PERIOD_MS) * HUE as u64 / HUE_PERIOD_MS) as i32
-            + cur.hue as i32 * HUE_PER_SPECIES
+            + hue as i32 * HUE_PER_SPECIES
             + self.beat_hue;
         // Warp phases, reduced in integer ms so they stay precise.
         let bass = audio.map_or(0.0, |au| au.bass as f32 / 255.0);
@@ -244,15 +240,100 @@ impl Renderer {
             (0.0, 0.0)
         };
         let phase = TAU * (now_ms % RIPPLE_MS) as f32 / RIPPLE_MS as f32;
-        // Swirl angle by distance from the quadrant centre, as (cos, sin).
         let twist = mix.swirl
             * SWIRL
             * (1.0 + BASS_SWIRL * self.bass)
             * sin(TAU * (now_ms % SWIRL_MS) as f32 / SWIRL_MS as f32);
+        // Feedback zoom and fade for the time since the last frame.
+        let dt = now_ms.saturating_sub(self.last_ms).min(100) as f32;
+        self.last_ms = now_ms;
+        let zoom = 1.0 - TRAIL_ZOOM * (1.0 + BASS_TRAIL * self.bass) * dt / 1000.0;
+        let echo = if audio.is_some() && age < BEAT_MS { 1.0 - age as f32 / BEAT_MS as f32 } else { 0.0 };
+        let trail_ms = TRAIL_MS * (1.0 + BEAT_TRAIL * echo);
+        let fade = (256.0 * mix.trails * (1.0 - dt / trail_ms)).max(0.0) as u32;
+        let sparkle_rate = SPARKLE_RATE
+            + if audio.is_some() && age < SPARKLE_BEAT_MS {
+                SPARKLE_BEAT * (SPARKLE_BEAT_MS - age) as u32 / SPARKLE_BEAT_MS as u32
+            } else {
+                0
+            };
+        Frame {
+            now_ms,
+            gain,
+            hue0,
+            per_cell,
+            lens,
+            ripple: mix.warp * RIPPLE,
+            phase,
+            front,
+            push,
+            twist,
+            zoom,
+            fade,
+            sparkle: (256.0 * mix.sparkle) as u32,
+            sparkle_rate,
+            tint: mix.tint,
+        }
+    }
+}
+
+pub struct Renderer {
+    out: Output,
+    pulse: Pulse,
+    /// Distance of each quadrant cell from the panel centre, in 1/`RSTEPS`
+    /// cells.
+    radius: [u8; Q * Q],
+    /// Distance of each quadrant cell from the quadrant's centre, in
+    /// 1/`RSTEPS` cells.
+    qradius: [u8; Q * Q],
+    /// The last frame's colours over the quadrant (feedback), and the
+    /// buffer the next frame is written to.
+    trail: [Px; Q * Q],
+    next: [Px; Q * Q],
+}
+
+impl Renderer {
+    pub fn new(profile: Profile) -> Self {
+        let mut radius = [0u8; Q * Q];
+        for (i, r) in radius.iter_mut().enumerate() {
+            let c = (N as f32 - 1.0) / 2.0;
+            let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
+            *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
+        }
+        let mut qradius = [0u8; Q * Q];
+        for (i, r) in qradius.iter_mut().enumerate() {
+            let c = (Q as f32 - 1.0) / 2.0;
+            let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
+            *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
+        }
+        Self {
+            out: Output::new(profile),
+            pulse: Pulse::new(),
+            radius,
+            qradius,
+            trail: [Px { r: 0, g: 0, b: 0 }; Q * Q],
+            next: [Px { r: 0, g: 0, b: 0 }; Q * Q],
+        }
+    }
+
+    /// Draws `prev` blended toward `cur` by `t` (0..=256), as `cues` say. In IRAM on the device, like the simulation's hot loops.
+    #[cfg_attr(target_os = "none", unsafe(link_section = ".rwtext.render"))]
+    #[inline(never)]
+    pub fn render<C: Canvas>(
+        &mut self,
+        prev: &Snapshot,
+        cur: &Snapshot,
+        t: u32,
+        cues: &Cues,
+        canvas: &mut C,
+    ) {
+        let f = self.pulse.frame(cues, cur.hue);
+        let t = t.min(256) as i32;
+        // Swirl angle by distance from the quadrant centre, as (cos, sin).
         let mut swirl = [(1.0f32, 0.0f32); QTABLE];
         for (j, s) in swirl.iter_mut().enumerate() {
-            let f = (1.0 - j as f32 / RSTEPS / SWIRL_RADIUS).max(0.0);
-            let a = twist * f * f;
+            let w = (1.0 - j as f32 / RSTEPS / SWIRL_RADIUS).max(0.0);
+            let a = f.twist * w * w;
             *s = (cos(a), sin(a));
         }
         // Per radius: the factor to scale a cell's offset from the centre by,
@@ -260,13 +341,13 @@ impl Renderer {
         let mut warp = [(1.0f32, 0i32); RTABLE];
         for (j, w) in warp.iter_mut().enumerate().skip(1) {
             let r = j as f32 / RSTEPS;
-            let mut rs = r * (1.0 - lens) - mix.warp * RIPPLE * sin(TAU * r / RIPPLE_LENGTH - phase);
-            let d = (r - front) / BEAT_WAVE_WIDTH;
+            let mut rs = r * (1.0 - f.lens) - f.ripple * sin(TAU * r / RIPPLE_LENGTH - f.phase);
+            let d = (r - f.front) / BEAT_WAVE_WIDTH;
             if d.abs() < 1.0 {
                 // Smooth bump: sampling nearer the centre pushes the
                 // picture outward.
                 let b = 1.0 - d * d;
-                rs -= push * b * b;
+                rs -= f.push * b * b;
             }
             *w = (rs / r, rs as i32);
         }
@@ -279,20 +360,6 @@ impl Renderer {
             *f = (((a0 + (a1 - a0) * t / 256) >> 8) as i16, (g0 + (g1 - g0) * t / 256) as i16);
         }
         let cell = |i: usize| (field[i].0 as i32, field[i].1 as i32);
-        // Feedback zoom and fade for the time since the last frame.
-        let dt = now_ms.saturating_sub(self.last_ms).min(100) as f32;
-        self.last_ms = now_ms;
-        let zoom = 1.0 - TRAIL_ZOOM * (1.0 + BASS_TRAIL * self.bass) * dt / 1000.0;
-        let echo = if audio.is_some() && age < BEAT_MS { 1.0 - age as f32 / BEAT_MS as f32 } else { 0.0 };
-        let trail_ms = TRAIL_MS * (1.0 + BEAT_TRAIL * echo);
-        let fade = (256.0 * mix.trails * (1.0 - dt / trail_ms)).max(0.0) as u32;
-        let sparkle = (256.0 * mix.sparkle) as u32;
-        let sparkle_rate = SPARKLE_RATE
-            + if audio.is_some() && age < SPARKLE_BEAT_MS {
-                SPARKLE_BEAT * (SPARKLE_BEAT_MS - age) as u32 / SPARKLE_BEAT_MS as u32
-            } else {
-                0
-            };
         // Each lit cell twinkles on its own clock; whether it does this
         // time is a hash of the cell and the twinkle. Brightness 0..=255.
         let twinkle = |x: usize, y: usize| -> u32 {
@@ -301,8 +368,8 @@ impl Renderer {
                 return 0;
             }
             let i = i as u32;
-            let tt = (now_ms as u32).wrapping_add(hash(i) % TWINKLE_MS);
-            if hash(i ^ (tt / TWINKLE_MS).wrapping_mul(0x9e37_79b9)) & 255 >= sparkle_rate {
+            let tt = (f.now_ms as u32).wrapping_add(hash(i) % TWINKLE_MS);
+            if hash(i ^ (tt / TWINKLE_MS).wrapping_mul(0x9e37_79b9)) & 255 >= f.sparkle_rate {
                 return 0;
             }
             let b = 255 - ((tt % TWINKLE_MS) * 510 / TWINKLE_MS).abs_diff(255);
@@ -334,32 +401,32 @@ impl Renderer {
                 let d = lerp2(c00.0, c10.0, c01.0, c11.0) as u32;
                 let g = lerp2(c00.1, c10.1, c01.1, c11.1);
                 // The colour rings follow the warp too.
-                let h = hue0 + d as i32 * HUE_PER_DENSITY + rs * per_cell + g * HUE_PER_GROWTH;
+                let h = f.hue0 + d as i32 * HUE_PER_DENSITY + rs * f.per_cell + g * HUE_PER_GROWTH;
                 // Bright quickly, white-hot cores.
-                let v = ((d * 3 / 2).min(255) * gain) >> 8;
+                let v = ((d * 3 / 2).min(255) * f.gain) >> 8;
                 let s = 255 - d.saturating_sub(200) * 2;
                 let mut px = hsv(h, s, v);
-                if sparkle > 0 {
+                if f.sparkle > 0 {
                     let (l, r, u, dn) = (fold(x as i32 - 1), fold(x as i32 + 1), fold(y as i32 - 1), fold(y as i32 + 1));
                     let arms = twinkle(l, y).max(twinkle(r, y)).max(twinkle(x, u)).max(twinkle(x, dn));
                     let b = twinkle(x, y).max(arms / SPARKLE_ARM);
-                    let w = ((b * sparkle) >> 8) as u8;
+                    let w = ((b * f.sparkle) >> 8) as u8;
                     px = Px { r: px.r.max(w), g: px.g.max(w), b: px.b.max(w) };
                 }
                 // Feedback: the last frame, sampled nearer the centre (so it
                 // streams outward), faded, wherever it is brighter.
-                let fx = ((c + (x as f32 - c) * zoom) * 256.0) as i32;
-                let fy = ((c + (y as f32 - c) * zoom) * 256.0) as i32;
+                let fx = ((c + (x as f32 - c) * f.zoom) * 256.0) as i32;
+                let fy = ((c + (y as f32 - c) * f.zoom) * 256.0) as i32;
                 let (tx, ty) = (fx & 255, fy & 255);
                 let (xa, ya) = ((fx >> 8) as usize, (fy >> 8) as usize);
                 let (xb, yb) = (fold(xa as i32 + 1), fold(ya as i32 + 1) * Q);
                 let ya = ya * Q;
                 let tr = &self.trail;
                 let (p00, p10, p01, p11) = (tr[xa + ya], tr[xb + ya], tr[xa + yb], tr[xb + yb]);
-                let ch = |f: fn(&Px) -> u8| {
-                    let top = f(&p00) as u32 * (256 - tx) as u32 + f(&p10) as u32 * tx as u32;
-                    let bottom = f(&p01) as u32 * (256 - tx) as u32 + f(&p11) as u32 * tx as u32;
-                    ((((top * (256 - ty) as u32 + bottom * ty as u32) >> 16) * fade) >> 8) as u8
+                let ch = |get: fn(&Px) -> u8| {
+                    let top = get(&p00) as u32 * (256 - tx) as u32 + get(&p10) as u32 * tx as u32;
+                    let bottom = get(&p01) as u32 * (256 - tx) as u32 + get(&p11) as u32 * tx as u32;
+                    ((((top * (256 - ty) as u32 + bottom * ty as u32) >> 16) * f.fade) >> 8) as u8
                 };
                 px = Px {
                     r: px.r.max(ch(|p| p.r)),
@@ -367,7 +434,7 @@ impl Renderer {
                     b: px.b.max(ch(|p| p.b)),
                 };
                 self.next[y * Q + x] = px;
-                let px = mix.tint.apply(px);
+                let px = f.tint.apply(px);
                 // One colour, four mirrored pixels (each dithered at its own
                 // position).
                 let (mx, my) = (N - 1 - x, N - 1 - y);
