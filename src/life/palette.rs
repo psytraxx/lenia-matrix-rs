@@ -1,6 +1,6 @@
-//! Colour palettes: a last per-pixel stage after the effects, so they
-//! colour the finished picture (the trail feedback keeps the natural
-//! colours). The director cycles through them like the effects, fading
+//! Colour palettes: a per-pixel stage after the effects (only the red/cyan
+//! anaglyph comes later, so it stays red/cyan), so they colour the finished
+//! picture (the trail feedback keeps the natural colours). The director cycles through them like the effects, fading
 //! from one to the next ([`Tint`]).
 //!
 //! Most palettes work from the pixel's value (its brightest channel),

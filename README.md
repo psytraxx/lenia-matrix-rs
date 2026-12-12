@@ -24,7 +24,7 @@ The director runs one of these combinations at a time (None is the plain picture
 | **Swish** | **Swirl + Swish** | **Anaglyph** | **Warp + Anaglyph** |
 | ![Swish](docs/media/swish.gif) | ![Swirl and swish](docs/media/swirl-swish.gif) | ![Anaglyph](docs/media/anaglyph.gif) | ![Warp and anaglyph](docs/media/warp-anaglyph.gif) |
 
-Swish smears the picture along circles about the centre into light streaks that whoosh on the beat; anaglyph pulls red and cyan copies apart sideways, like 3D glasses, further on bass and beats. Sparkle is not one of the combinations: it comes and goes on its own (a coin toss every 15 s), over any of them.
+Swish smears the picture along circles about the centre into light streaks that swing like a pendulum and whoosh on the beat; anaglyph pulls red and cyan copies apart sideways, like 3D glasses, swinging slowly so they trade sides, further on bass and beats. Every effect moves on its own clock too, so all of them stay alive without music. Sparkle is not one of the combinations: it comes and goes on its own (a coin toss every 15 s), over any of them.
 
 ## Palettes
 
