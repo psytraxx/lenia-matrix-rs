@@ -8,7 +8,7 @@
 - Effects (swirl, radial warp, feedback trails, swish spin blur, red/cyan anaglyph double vision) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
 - Sparkle: twinkling stars on the creatures, bursting on beats (comet streaks with trails), switched on or off at random every 15 s over whatever else runs.
 - Palettes (natural, binary, thermal, duotone, posterize, complement) colour the finished picture, a new one every 20 s, fading over 2 s.
-- Symbols (om, yin-yang, dragon, lotus, eye, hamsa, dragon head) surface every 30 s for 6 s: inside the symbol the brightness flips, so it glows in the scene's colours and the creatures cut through it.
+- Symbols (om, lotus, eye, hamsa, dragon head, alien, vortex) surface every 30 s for 6 s: inside the symbol the brightness flips, so it glows in the scene's colours and the creatures cut through it.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
@@ -41,11 +41,11 @@ The last layer: the director picks a new one every 20 s, out of step with the ef
 
 A layer of its own, over everything else: every 30 s one surfaces (a different one each time), holds for 6 s and fades away. It isn't drawn on top: inside the symbol the brightness flips, capped at 60 % and coloured like the creatures nearby, so the symbol glows where the world is dark and the creatures cut dark holes through it. It breathes slowly and brightens on the beat. Each at full strength over the plain picture (`cargo run --release -- symbols`):
 
-| Om | Yin-yang | Dragon | Lotus |
+| Om | Lotus | Eye | Hamsa |
 |:---:|:---:|:---:|:---:|
-| ![Om](docs/media/symbol-om.gif) | ![Yin-yang](docs/media/symbol-yinyang.gif) | ![Dragon](docs/media/symbol-dragon.gif) | ![Lotus](docs/media/symbol-lotus.gif) |
-| **Eye** | **Hamsa** | **Dragon head** | |
-| ![Eye](docs/media/symbol-eye.gif) | ![Hamsa](docs/media/symbol-hamsa.gif) | ![Dragon head](docs/media/symbol-dragonface.gif) | |
+| ![Om](docs/media/symbol-om.gif) | ![Lotus](docs/media/symbol-lotus.gif) | ![Eye](docs/media/symbol-eye.gif) | ![Hamsa](docs/media/symbol-hamsa.gif) |
+| **Dragon head** | **Alien** | **Vortex** | |
+| ![Dragon head](docs/media/symbol-dragonface.gif) | ![Alien](docs/media/symbol-alien.gif) | ![Vortex](docs/media/symbol-vortex.gif) | |
 
 The masks in `src/life/symbols.rs` are generated (`python3 tools/symbols/gen_symbols.py > src/life/symbols.rs`, needs Pillow, numpy and the Noto fonts).
 
