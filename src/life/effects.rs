@@ -40,7 +40,6 @@ pub const COMBOS: &[&[Effect]] = &[
     &[Effect::Swish],
     &[Effect::Anaglyph],
     &[Effect::Swirl, Effect::Swish],
-    &[Effect::Warp, Effect::Anaglyph],
 ];
 /// How long a combination stays.
 pub const SWITCH_MS: u64 = 30_000;

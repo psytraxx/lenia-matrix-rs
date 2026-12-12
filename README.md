@@ -22,8 +22,8 @@ The director runs one of these combinations at a time (None is the plain picture
 | ![No effect](docs/media/none.gif) | ![Warp](docs/media/warp.gif) | ![Swirl](docs/media/swirl.gif) | ![Trails](docs/media/trails.gif) |
 | **Warp + Trails** | **Swirl + Warp** | **Swirl + Trails** | **Sparkle** |
 | ![Warp and trails](docs/media/warp-trails.gif) | ![Swirl and warp](docs/media/swirl-warp.gif) | ![Swirl and trails](docs/media/swirl-trails.gif) | ![Sparkle](docs/media/sparkle.gif) |
-| **Swish** | **Swirl + Swish** | **Anaglyph** | **Warp + Anaglyph** |
-| ![Swish](docs/media/swish.gif) | ![Swirl and swish](docs/media/swirl-swish.gif) | ![Anaglyph](docs/media/anaglyph.gif) | ![Warp and anaglyph](docs/media/warp-anaglyph.gif) |
+| **Swish** | **Swirl + Swish** | **Anaglyph** | |
+| ![Swish](docs/media/swish.gif) | ![Swirl and swish](docs/media/swirl-swish.gif) | ![Anaglyph](docs/media/anaglyph.gif) | |
 
 Swish smears the picture along circles about the centre into light streaks that swing like a pendulum and whoosh on the beat; anaglyph pulls red and cyan copies apart sideways, like 3D glasses, swinging slowly so they trade sides, further on bass and beats. Every effect moves on its own clock too, so all of them stay alive without music. Sparkle is not one of the combinations: it comes and goes on its own (a coin toss every 15 s), over any of them.
 
