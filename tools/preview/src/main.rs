@@ -3,7 +3,7 @@
 //!
 //!     cargo run --release                  # out/lenia.gif + stills
 //!     cargo run --release -- gif <species> # out/<species>.gif, 60 s
-//!     cargo run --release -- species       # how each species' scenes end
+//!     cargo run --release -- species       # how and when each species' scenes end
 //!     cargo run --release -- gallery       # one still per species ($AT s)
 //!     cargo run --release -- frames        # 0.5 s frames across a change
 //!     cargo run --release -- bench         # step time on this machine
@@ -126,13 +126,8 @@ fn species() {
         hs.into_iter().map(|h| h.join().unwrap()).collect()
     });
     for (sp, ends) in SPECIES.iter().zip(ratings) {
-        let full = ends.iter().filter(|e| e.0 == End::Done).count();
-        let early: String = ends
-            .iter()
-            .filter(|e| e.0 != End::Done)
-            .map(|(e, age)| format!(" {e:?}@{}s", age / STEP_HZ))
-            .collect();
-        println!("{:>7} full scenes {full}/{}{early}", sp.code, ends.len());
+        let scenes: String = ends.iter().map(|(e, age)| format!(" {e:?}@{:.1}s", *age as f32 / STEP_HZ as f32)).collect();
+        println!("{:>7}{scenes}", sp.code);
     }
 }
 
@@ -200,9 +195,9 @@ fn main() {
 }
 
 #[test]
-fn scenes_run_their_length() {
-    // 15 minutes of the curator: scenes cut short stay rare. Most are
-    // blended starts that boil over at once and are retried on a clean world.
+fn scenes_rarely_cut_short() {
+    // 15 minutes of the curator: scenes that die out or boil over before
+    // their growth settles stay rare.
     let mut w = new_world(9, None);
     let (mut scenes, mut early) = (0, 0);
     for _ in 0..(STEP_HZ * 60 * 15) {
@@ -210,12 +205,12 @@ fn scenes_run_their_length() {
         w.step();
         if let Some((e, _)) = w.last_end {
             scenes += 1;
-            if e != End::Done {
+            if matches!(e, End::Dead | End::Boom) {
                 early += 1;
             }
         }
     }
-    println!("{scenes} scenes, {early} cut short");
+    println!("{scenes} scenes (mean {:.1} s), {early} cut short", 15.0 * 60.0 / scenes as f32);
     assert!(scenes >= STEP_HZ * 60 * 15 / life::world::SCENE_STEPS);
     assert!(early * 5 <= scenes, "too many scenes cut short");
 }

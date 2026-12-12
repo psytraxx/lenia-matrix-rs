@@ -1,5 +1,5 @@
 //! Lenia on a 64×64 torus as a kaleidoscope, with a curator that changes
-//! scene on a fixed beat, and the renderer that turns it into panel colours.
+//! scene as soon as growth settles, and the renderer that turns it into panel colours.
 //!
 //! Hardware-agnostic: no `crate::` paths, no esp crates, math via `util`
 //! (libm). `tools/preview` includes this module to run the very same code on

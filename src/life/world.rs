@@ -1,5 +1,5 @@
-//! The simulation plus a curator: seeds a species, and after a fixed scene
-//! length (or when the world dies or boils over) releases the next species
+//! The simulation plus a curator: seeds a species, and when its growth has
+//! settled (or the world dies or boils over) releases the next species
 //! into what is left of it: the old structures dissolve or re-form under the
 //! new rules.
 
@@ -17,9 +17,19 @@ pub const RETAIN: f32 = 0.5;
 const DEAD_MASS: f32 = 2.0;
 /// Above this mean density it has boiled over into noise.
 const BOOM_DENSITY: f32 = 0.33;
-/// Scene length: only the start of the busy growth phase (which lasts about
-/// 4-8 s at `SLOWDOWN` 3) before the next species takes over.
-pub const SCENE_STEPS: u32 = STEP_HZ * 3;
+/// The world counts as settled when it changes less than `STILL_CHANGE`
+/// (relative to its mass) over a `CHECK_STEPS` window. Measured: growth
+/// phases change 25-250% per 0.5 s and last 2.5-9 s, then drop below 10%
+/// within a window or two.
+const CHECK_STEPS: u32 = STEP_HZ / 2;
+const STILL_CHANGE: f32 = 0.1;
+/// Safety net for worlds that never settle (oscillators): rarely reached.
+pub const SCENE_STEPS: u32 = STEP_HZ * 12;
+/// Creatures released per quadrant at each change, at random spots: several
+/// growth fronts that meet and collide (and with their reflections). Fewer
+/// when they would push the mean density past `SEED_DENSITY`.
+const SEEDS: u32 = 3;
+const SEED_DENSITY: f32 = 0.15;
 /// A seed that is already dead or boiling this early is retried at once.
 const GRACE_STEPS: u32 = STEP_HZ;
 
@@ -27,6 +37,9 @@ const GRACE_STEPS: u32 = STEP_HZ;
 pub enum End {
     Dead,
     Boom,
+    /// Growth has settled.
+    Still,
+    /// Hit `SCENE_STEPS`.
     Done,
 }
 
@@ -36,6 +49,8 @@ pub struct World {
     species: usize,
     /// Steps in the current scene.
     age: u32,
+    /// The top-left quadrant at the last check, as 0..=255.
+    reference: [u8; Q * Q],
     /// How the last scene ended, and at what age.
     pub last_end: Option<(End, u32)>,
     /// Pin to one species; `None` cycles through all (host tools).
@@ -48,6 +63,7 @@ impl World {
         rng: Rng::zero(),
         species: 0,
         age: 0,
+        reference: [0; Q * Q],
         last_end: None,
         pinned: None,
     };
@@ -78,11 +94,12 @@ impl World {
         }
         self.release(c);
         self.age = 0;
+        self.settled(0.0);
     }
 
-    /// Places the creature, scaled by `SCALE` (bilinear) and randomly
-    /// rotated or mirrored, near the middle of the top-left quadrant; the
-    /// mirrors make the other three.
+    /// Places up to `SEEDS` copies of the creature, scaled by `SCALE`
+    /// (bilinear) and randomly rotated or mirrored, at random spots in the
+    /// top-left quadrant; the mirrors make the other three.
     fn release(&mut self, c: &Creature) {
         let (sw, sh) = (c.w as usize, c.h as usize);
         let (w, h) = ((sw as f32 * SCALE) as usize + 1, (sh as f32 * SCALE) as usize + 1);
@@ -102,28 +119,42 @@ impl World {
             let bottom = src(x0, y0 + 1) * (1.0 - tx) + src(x0 + 1, y0 + 1) * tx;
             top * (1.0 - ty) + bottom * ty
         };
-        let jitter = |r: &mut Rng| (Q / 2 + N) as i32 + r.range(-6, 7);
-        let ox = (jitter(&mut self.rng) - w as i32 / 2) as usize;
-        let oy = (jitter(&mut self.rng) - h as i32 / 2) as usize;
-        let o = self.rng.next_u32();
-        let a = &mut self.lenia.a;
+        // Each copy adds about its own mass in each of the 4 quadrants.
+        let mut copy_mass = 0.0;
         for y in 0..h {
             for x in 0..w {
-                let v = cell(x, y);
-                if v == 0.0 {
-                    continue;
+                copy_mass += 4.0 * cell(x, y);
+            }
+        }
+        let mut mass: f32 = self.lenia.a.iter().sum();
+        for k in 0..SEEDS {
+            if k > 0 && mass + copy_mass > SEED_DENSITY * CELLS {
+                break;
+            }
+            mass += copy_mass;
+            let spot = |r: &mut Rng, size: usize| (r.range(0, Q as i32) + N as i32 - size as i32 / 2) as usize;
+            let ox = spot(&mut self.rng, w);
+            let oy = spot(&mut self.rng, h);
+            let o = self.rng.next_u32();
+            let a = &mut self.lenia.a;
+            for y in 0..h {
+                for x in 0..w {
+                    let v = cell(x, y);
+                    if v == 0.0 {
+                        continue;
+                    }
+                    // 8 orientations: optional transpose, then flips.
+                    let (mut px, mut py) = if o & 1 != 0 { (y, x) } else { (x, y) };
+                    let (pw, ph) = if o & 1 != 0 { (h, w) } else { (w, h) };
+                    if o & 2 != 0 {
+                        px = pw - 1 - px;
+                    }
+                    if o & 4 != 0 {
+                        py = ph - 1 - py;
+                    }
+                    let i = ((oy + py) % N) * N + (ox + px) % N;
+                    a[i] = (a[i] + v).min(1.0);
                 }
-                // 8 orientations: optional transpose, then flips.
-                let (mut px, mut py) = if o & 1 != 0 { (y, x) } else { (x, y) };
-                let (pw, ph) = if o & 1 != 0 { (h, w) } else { (w, h) };
-                if o & 2 != 0 {
-                    px = pw - 1 - px;
-                }
-                if o & 4 != 0 {
-                    py = ph - 1 - py;
-                }
-                let i = ((oy + py) % N) * N + (ox + px) % N;
-                a[i] = (a[i] + v).min(1.0);
             }
         }
         self.symmetrize();
@@ -162,13 +193,15 @@ impl World {
             End::Dead
         } else if mass > BOOM_DENSITY * CELLS {
             End::Boom
+        } else if self.age.is_multiple_of(CHECK_STEPS) && self.settled(mass) {
+            End::Still
         } else if self.age >= SCENE_STEPS {
             End::Done
         } else {
             return;
         };
         self.last_end = Some((end, self.age));
-        if self.age < GRACE_STEPS && end != End::Done {
+        if self.age < GRACE_STEPS && matches!(end, End::Dead | End::Boom) {
             // A dud start (also when the old world swamped it): retry on a
             // clean world.
             self.begin(self.species, 0.0);
@@ -177,6 +210,22 @@ impl World {
             let s = self.next_species();
             self.begin(s, if end == End::Boom { 0.0 } else { RETAIN });
         }
+    }
+
+    /// Whether the world changed less than `STILL_CHANGE` since the last
+    /// check (or scene start); updates the reference.
+    fn settled(&mut self, mass: f32) -> bool {
+        let mut change = 0u32;
+        for y in 0..Q {
+            for x in 0..Q {
+                let v = (self.lenia.a[y * N + x] * 255.0) as u8;
+                let r = &mut self.reference[y * Q + x];
+                change += v.abs_diff(*r) as u32;
+                *r = v;
+            }
+        }
+        // The quadrant holds a quarter of the mass.
+        change as f32 / 255.0 < STILL_CHANGE * mass / 4.0
     }
 
     /// Writes what the renderer needs: the top-left quadrant (the renderer
