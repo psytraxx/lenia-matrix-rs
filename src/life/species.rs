@@ -6,7 +6,7 @@
 pub struct Species {
     /// Catalogue code, see [`super::zoo::ZOO`].
     pub code: &'static str,
-    /// Hue offset step (see `render::HUE_PER_SPECIES`), so consecutive
+    /// Hue offset step (see `render::colour::HUE_PER_SPECIES`), so consecutive
     /// species differ in colour.
     pub hue: u8,
 }
