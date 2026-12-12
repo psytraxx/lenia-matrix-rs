@@ -42,16 +42,6 @@ def emoji(ch, box=56):
     return fit(img.split()[3], box)
 
 
-def detailed(ch, box=56, dark=90):
-    """The emoji's silhouette with its dark details (eyes, mouth) cut out."""
-    f = ImageFont.truetype(FONTS + "NotoColorEmoji.ttf", 109)
-    img = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
-    ImageDraw.Draw(img).text((80, 80), ch, font=f, embedded_color=True, anchor="mm")
-    a = np.asarray(img, dtype=np.float32)
-    m = a[..., 3] * (a[..., :3].mean(-1) > dark)
-    return fit(Image.fromarray(m.astype(np.uint8)), box)
-
-
 def eye(box=60):
     """Almond eye: lids filled, iris cut out as a ring, pupil filled, a glint."""
     S, c = 640, 320
@@ -87,7 +77,6 @@ SYMBOLS = [
     ("Eye", "an eye with iris and pupil", eye()),
     ("Hamsa", "the hamsa hand", emoji("🪬")),
     ("DragonFace", "a dragon's head", emoji("🐲")),
-    ("Alien", "an alien's head, eyes and smile cut out", detailed("👽")),
     ("Vortex", "a spiral vortex", emoji("🌀")),
 ]
 DIGITS = ".123456789abcdef"
