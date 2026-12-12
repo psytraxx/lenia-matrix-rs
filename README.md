@@ -8,7 +8,7 @@
 - Effects (swirl, radial warp, feedback trails, swish spin blur, red/cyan anaglyph double vision) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
 - Sparkle: twinkling stars on the creatures, bursting on beats (comet streaks with trails), switched on or off at random every 15 s over whatever else runs.
 - Palettes (natural, binary, thermal, duotone, posterize, complement) colour the finished picture, a new one every 20 s, fading over 2 s.
-- Symbols (om, lotus, eye, hamsa, dragon head, vortex) surface every 30 s for 6 s: inside the symbol the brightness flips, so it glows in a vivid colour opposite the scene's hue and the creatures cut through it.
+- Symbols (om, lotus, eye, hamsa, dragon head, galaxy vortex; some from photos) surface every 30 s for 6 s: inside the symbol the brightness flips, so it glows in a vivid colour opposite the scene's hue and the creatures cut through it.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
@@ -47,7 +47,7 @@ A layer of its own, over everything else: every 30 s one surfaces (a different o
 | **Dragon head** | **Vortex** | | |
 | ![Dragon head](docs/media/symbol-dragonface.gif) | ![Vortex](docs/media/symbol-vortex.gif) | | |
 
-The masks in `src/life/symbols.rs` are generated (`python3 tools/symbols/gen_symbols.py > src/life/symbols.rs`, needs Pillow, numpy and the Noto fonts).
+The masks in `src/life/symbols.rs` are generated (`python3 tools/symbols/gen_symbols.py > src/life/symbols.rs`, needs Pillow, numpy and the Noto fonts): from fonts, or from photos in `tools/symbols/photos/` turned into soft greyscale masks.
 
 ## Build and flash
 
@@ -78,4 +78,10 @@ The same show in a window, reacting to the soundcard. Needs `../wled-audio-serve
 Creature patterns and parameters in `src/life/zoo.rs` come from Bert Chan's
 [Lenia](https://github.com/Chakazul/Lenia) catalogue, Copyright (c) 2018 Bert Chan, MIT License.
 
-The symbol masks in `src/life/symbols.rs` are drawn from the [Noto](https://notofonts.github.io/) fonts (Noto Sans Devanagari, Noto Sans Symbols: SIL Open Font License; Noto Color Emoji: Apache License 2.0), except the eye.
+The symbol masks in `src/life/symbols.rs` are drawn from the [Noto](https://notofonts.github.io/) fonts (the om, Noto Sans Devanagari: SIL Open Font License) or made from photos in `tools/symbols/photos/`, from Wikimedia Commons:
+
+- Eye: [A woman's eye](https://commons.wikimedia.org/wiki/File:A_woman%27s_eye.JPG) by Petar Milošević, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/): the eye mask in `src/life/symbols.rs`, made from it, is shared under the same licence
+- Lotus: [Lotus flower](https://commons.wikimedia.org/wiki/File:Lotus_flower_(978659).jpg) by Hong Zhang, CC0
+- Vortex: [Messier 51](https://commons.wikimedia.org/wiki/File:Messier51_sRGB.jpg) by NASA and ESA, public domain
+- Hamsa: [Khamsa pendant](https://commons.wikimedia.org/wiki/File:Khamsa_pendant.jpg) by Leandros, public domain
+- Dragon head: [Dragon Head from New Statue at Shaolin Temple](https://commons.wikimedia.org/wiki/File:Dragon_Head_from_New_Statue_at_Shaolin_Temple_(48840540187).jpg) by Gary Todd, public domain
