@@ -60,6 +60,7 @@ fn write_png(path: &str, rgb: &[u8]) {
 /// blending between steps like the device. Calls `frame` for each image.
 fn run(world: &mut World, secs: u32, fps: u32, mut frame: impl FnMut(u32, &[u8])) {
     let mut r = Renderer::new(PLANES);
+    let mut director = life::effects::Director::new(1);
     let mut prev = Box::new(Snapshot::EMPTY);
     let mut cur = Box::new(Snapshot::EMPTY);
     world.snapshot(&mut cur);
@@ -75,7 +76,9 @@ fn run(world: &mut World, secs: u32, fps: u32, mut frame: impl FnMut(u32, &[u8])
             world.snapshot(&mut cur);
         }
         let t = (t_steps - steps * 256) as u32;
-        r.render(&prev, &cur, t, f as u64 * 1000 / fps as u64, None, &mut img);
+        let now = f as u64 * 1000 / fps as u64;
+        let cues = life::render::Cues { now_ms: now, audio: None, mix: director.update(now) };
+        r.render(&prev, &cur, t, &cues, &mut img);
         frame(f, &img.0);
     }
 }

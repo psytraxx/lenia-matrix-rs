@@ -1,13 +1,16 @@
 //! Turns snapshots into colours: full-saturation hue from time, density,
 //! distance from the centre and growth, blended between the last two steps
-//! and mirrored into the four quadrants. A radial warp (breathing lens and
-//! outward ripples) bends the whole picture every frame. With live audio, loudness sets the
-//! brightness, bass tightens the rings, and each beat jumps the hue and
-//! flashes.
+//! and mirrored into the four quadrants. Then three effects, each at the
+//! strength [`Mix`] gives (see [`super::effects`]): a swirl about each
+//! quadrant's centre, a radial warp (breathing lens, outward ripples, beat
+//! shockwaves) and feedback trails. With live audio, loudness sets the
+//! brightness, bass tightens the rings and drives the effects, and each beat
+//! jumps the hue and flashes.
 
 use super::audio::Audio;
 use super::canvas::{Canvas, Output};
-use super::util::{sin, sqrt};
+use super::effects::Mix;
+use super::util::{cos, sin, sqrt};
 use super::{N, Q};
 
 /// One full trip around the colour wheel.
@@ -43,6 +46,17 @@ const BASS_SMOOTH: f32 = 0.3;
 const BEAT_PUSH: f32 = 3.0;
 const BEAT_WAVE_WIDTH: f32 = 5.0;
 const BEAT_WAVE_MS: u64 = 600;
+/// Swirl, in quadrant coordinates (so the mirrors make four vortices,
+/// turning alternately): cells twist about the quadrant's centre by up to
+/// `SWIRL` radians, fading out at `SWIRL_RADIUS` cells, swinging back and
+/// forth once per `SWIRL_MS`; bass twists up to `1 + BASS_SWIRL` times
+/// harder.
+const SWIRL: f32 = 1.2;
+const SWIRL_RADIUS: f32 = 18.0;
+const SWIRL_MS: u64 = 6000;
+const BASS_SWIRL: f32 = 1.0;
+/// Swirl table size: > (quadrant centre to corner) · RSTEPS.
+const QTABLE: usize = 92;
 /// Centre to corner, in cells.
 const REACH: f32 = core::f32::consts::FRAC_1_SQRT_2 * N as f32;
 /// Feedback: the previous frame, zoomed outward by `TRAIL_ZOOM` per second
@@ -117,6 +131,17 @@ fn fold(v: i32) -> usize {
     if v >= Q { N - 1 - v } else { v }
 }
 
+/// What drives a frame besides the snapshots.
+#[derive(Clone, Copy, Debug)]
+pub struct Cues {
+    /// Clock for the colour drift, beat flashes and effect phases.
+    pub now_ms: u64,
+    /// Live audio, `None` without.
+    pub audio: Option<Audio>,
+    /// Effect strengths.
+    pub mix: Mix,
+}
+
 /// Gamma for the panel.
 pub const GAMMA: f32 = 2.0;
 
@@ -125,6 +150,9 @@ pub struct Renderer {
     /// Distance of each quadrant cell from the panel centre, in 1/`RSTEPS`
     /// cells.
     radius: [u8; Q * Q],
+    /// Distance of each quadrant cell from the quadrant's centre, in
+    /// 1/`RSTEPS` cells.
+    qradius: [u8; Q * Q],
     /// Beats seen, when the last one came, and the hue jumps so far.
     beats: u32,
     beat_ms: u64,
@@ -146,7 +174,13 @@ impl Renderer {
             let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
             *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
         }
-        Self { out: Output::new(GAMMA, planes), radius, beats: 0, beat_ms: 0, beat_hue: 0,
+        let mut qradius = [0u8; Q * Q];
+        for (i, r) in qradius.iter_mut().enumerate() {
+            let c = (Q as f32 - 1.0) / 2.0;
+            let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
+            *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
+        }
+        Self { out: Output::new(GAMMA, planes), radius, qradius, beats: 0, beat_ms: 0, beat_hue: 0,
             bass: 0.0,
             trail: [Px { r: 0, g: 0, b: 0 }; Q * Q],
             next: [Px { r: 0, g: 0, b: 0 }; Q * Q],
@@ -154,9 +188,7 @@ impl Renderer {
         }
     }
 
-    /// Draws `prev` blended toward `cur` by `t` (0..=256); `now_ms` drives
-    /// the colour drift and beat flashes; `audio` is `None` without live
-    /// audio. In IRAM on the device, like the simulation's hot loops.
+    /// Draws `prev` blended toward `cur` by `t` (0..=256), as `cues` say. In IRAM on the device, like the simulation's hot loops.
     #[cfg_attr(target_os = "none", unsafe(link_section = ".rwtext.render"))]
     #[inline(never)]
     pub fn render<C: Canvas>(
@@ -164,10 +196,10 @@ impl Renderer {
         prev: &Snapshot,
         cur: &Snapshot,
         t: u32,
-        now_ms: u64,
-        audio: Option<&Audio>,
+        cues: &Cues,
         canvas: &mut C,
     ) {
+        let (now_ms, audio, mix) = (cues.now_ms, cues.audio.as_ref(), cues.mix);
         let t = t.min(256) as i32;
         let (gain, per_cell) = match audio {
             Some(au) => {
@@ -190,23 +222,35 @@ impl Renderer {
         // Warp phases, reduced in integer ms so they stay precise.
         let bass = audio.map_or(0.0, |au| au.bass as f32 / 255.0);
         self.bass += (bass - self.bass) * BASS_SMOOTH;
-        let lens = LENS * (1.0 + BASS_LENS * self.bass) * sin(TAU * (now_ms % LENS_MS) as f32 / LENS_MS as f32)
-            + BASS_ZOOM * self.bass;
+        let lens = mix.warp
+            * (LENS * (1.0 + BASS_LENS * self.bass) * sin(TAU * (now_ms % LENS_MS) as f32 / LENS_MS as f32)
+                + BASS_ZOOM * self.bass);
         // The beat's shockwave: where its front is, and how deep it still is.
         let age = now_ms.saturating_sub(self.beat_ms);
         let (front, push) = if audio.is_some() && age < BEAT_WAVE_MS {
             let f = age as f32 / BEAT_WAVE_MS as f32;
-            (f * (REACH + BEAT_WAVE_WIDTH), BEAT_PUSH * (1.0 - f))
+            (f * (REACH + BEAT_WAVE_WIDTH), mix.warp * BEAT_PUSH * (1.0 - f))
         } else {
             (0.0, 0.0)
         };
         let phase = TAU * (now_ms % RIPPLE_MS) as f32 / RIPPLE_MS as f32;
+        // Swirl angle by distance from the quadrant centre, as (cos, sin).
+        let twist = mix.swirl
+            * SWIRL
+            * (1.0 + BASS_SWIRL * self.bass)
+            * sin(TAU * (now_ms % SWIRL_MS) as f32 / SWIRL_MS as f32);
+        let mut swirl = [(1.0f32, 0.0f32); QTABLE];
+        for (j, s) in swirl.iter_mut().enumerate() {
+            let f = (1.0 - j as f32 / RSTEPS / SWIRL_RADIUS).max(0.0);
+            let a = twist * f * f;
+            *s = (cos(a), sin(a));
+        }
         // Per radius: the factor to scale a cell's offset from the centre by,
         // and the warped radius in whole cells (for the colour rings).
         let mut warp = [(1.0f32, 0i32); RTABLE];
         for (j, w) in warp.iter_mut().enumerate().skip(1) {
             let r = j as f32 / RSTEPS;
-            let mut rs = r * (1.0 - lens) - RIPPLE * sin(TAU * r / RIPPLE_LENGTH - phase);
+            let mut rs = r * (1.0 - lens) - mix.warp * RIPPLE * sin(TAU * r / RIPPLE_LENGTH - phase);
             let d = (r - front) / BEAT_WAVE_WIDTH;
             if d.abs() < 1.0 {
                 // Smooth bump: sampling nearer the centre pushes the
@@ -231,16 +275,21 @@ impl Renderer {
         let zoom = 1.0 - TRAIL_ZOOM * (1.0 + BASS_TRAIL * self.bass) * dt / 1000.0;
         let echo = if audio.is_some() && age < BEAT_MS { 1.0 - age as f32 / BEAT_MS as f32 } else { 0.0 };
         let trail_ms = TRAIL_MS * (1.0 + BEAT_TRAIL * echo);
-        let fade = (256.0 * (1.0 - dt / trail_ms)).max(0.0) as u32;
+        let fade = (256.0 * mix.trails * (1.0 - dt / trail_ms)).max(0.0) as u32;
         self.out.next_frame();
         let c = (N as f32 - 1.0) / 2.0;
+        let cq = (Q as f32 - 1.0) / 2.0;
         for y in 0..Q {
             for x in 0..Q {
                 // Sample at the warped radius, along the same ray, in
                 // 1/256 cells (offset by N so truncation floors).
                 let (k, rs) = warp[self.radius[y * Q + x] as usize];
-                let sx = ((c + (x as f32 - c) * k + N as f32) * 256.0) as i32;
-                let sy = ((c + (y as f32 - c) * k + N as f32) * 256.0) as i32;
+                // Swirled about the quadrant centre first.
+                let (cs, sn) = swirl[self.qradius[y * Q + x] as usize];
+                let (qx, qy) = (x as f32 - cq, y as f32 - cq);
+                let (wx, wy) = (cq + qx * cs - qy * sn, cq + qx * sn + qy * cs);
+                let sx = ((c + (wx - c) * k + N as f32) * 256.0) as i32;
+                let sy = ((c + (wy - c) * k + N as f32) * 256.0) as i32;
                 let (tx, ty) = (sx & 255, sy & 255);
                 let (x0, y0) = ((sx >> 8) - N as i32, (sy >> 8) - N as i32);
                 let (xa, xb, ya, yb) = (fold(x0), fold(x0 + 1), fold(y0) * Q, fold(y0 + 1) * Q);

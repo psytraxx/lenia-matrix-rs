@@ -4,7 +4,8 @@ use esp_hal::system::Cpu;
 use esp_println::println;
 use static_cell::ConstStaticCell;
 
-use crate::life::render::{Renderer, Snapshot};
+use crate::life::effects::Director;
+use crate::life::render::{Cues, Renderer, Snapshot};
 use crate::{FBType, FrameBufferExchange, PLANES, RENDER_US, SnapshotExchange, step_period_us};
 use core::sync::atomic::Ordering;
 
@@ -26,6 +27,9 @@ pub(crate) async fn display_task(
     let mut prev = PREV.take();
     let mut cur = CUR.take();
     let mut renderer = Renderer::new(PLANES as u32);
+    let mut director = Director::new(esp_hal::rng::Rng::new().random());
+    let mut combo = director.combo();
+    println!("effects: {:?}", combo);
     let mut since = Instant::now();
 
     loop {
@@ -39,7 +43,12 @@ pub(crate) async fn display_task(
         let t = (since.elapsed().as_micros() * 256 / step_period_us()).min(256) as u32;
         let t0 = Instant::now();
         let now = t0.as_millis();
-        renderer.render(prev, cur, t, now, crate::net::live_audio(now).as_ref(), fb);
+        let cues = Cues { now_ms: now, audio: crate::net::live_audio(now), mix: director.update(now) };
+        if director.combo() != combo {
+            combo = director.combo();
+            println!("effects: {:?}", combo);
+        }
+        renderer.render(prev, cur, t, &cues, fb);
         RENDER_US.store(t0.elapsed().as_micros() as u32, Ordering::Relaxed);
         tx.signal(fb);
         fb = rx.wait().await;

@@ -12,6 +12,7 @@
 
 pub mod audio;
 pub mod canvas;
+pub mod effects;
 pub mod fft;
 pub mod lenia;
 pub mod render;

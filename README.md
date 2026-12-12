@@ -5,6 +5,8 @@
 - Core 0 runs the simulation: a 64×64 torus, convolution via f32 FFT.
 - The world is a kaleidoscope: mirrored in both axes, so only one quadrant is computed for display.
 - Core 1 renders psychedelic HSV colour (time, density, distance from the centre, growth), blending between steps, gamma and temporal dithering.
+- Effects (swirl, radial warp, feedback trails) take turns in random combinations of one or two, every 30 s, morphing over 2 s.
+- With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
 
 ## Build and flash
