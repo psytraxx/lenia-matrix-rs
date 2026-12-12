@@ -5,7 +5,7 @@
 
 Each symbol is drawn large from a font (Noto, OFL, in
 /usr/share/fonts/noto) and softened by a pixel, or made from a photo in
-tools/symbols/photos (credited in the README) in a soft circle, fitted into
+tools/symbols/photos (credited in the README) filling the panel, fitted into
 the 64x64 panel and written as 64 rows of 16 levels ('.' = 0, then 1..9,
 a..f) so the shapes stay visible in the source.
 """
@@ -41,7 +41,7 @@ def photo(file, centre=(0.5, 0.5)):
     """A photo as a mask: the largest square around `centre` (fractions of
     the width and height) in grey, contrast stretched (2nd to 98th
     percentile), inverted when its edges are light (so the subject glows,
-    not the background), faded out in a circle."""
+    not the background), filling the panel."""
     img = Image.open(os.path.join(PHOTOS, file)).convert("L")
     w, h = img.size
     s = min(w, h)
@@ -53,8 +53,7 @@ def photo(file, centre=(0.5, 0.5)):
     m = np.clip((m - lo) / max(hi - lo, 1e-3), 0, 1)
     if np.concatenate([m[0], m[-1], m[:, 0], m[:, -1]]).mean() > 0.5:
         m = 1 - m
-    yy, xx = np.mgrid[0:N, 0:N]
-    return m * np.clip((31.0 - np.hypot(xx - 31.5, yy - 31.5)) / 5.0, 0, 1)
+    return m
 
 
 def soften(m, r=0.7):
