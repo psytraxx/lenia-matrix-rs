@@ -7,6 +7,7 @@
 //!     cargo run --release -- gallery       # one still per species ($AT s)
 //!     cargo run --release -- frames        # 0.5 s frames across a change
 //!     cargo run --release -- bench         # step time on this machine
+//!     cargo run --release -- combos        # ../../docs/media/<combo>.gif, 5 s each, 128 BPM
 //!
 //! Frames show the panel's 6-bit dithered levels at full brightness (the
 //! device dims via the OE window), drawn as round LED dots.
@@ -15,14 +16,16 @@
 #[allow(dead_code)]
 mod life;
 
+use std::cell::Cell;
 use std::fs::{self, File};
 use std::io::BufWriter;
 use std::time::Instant;
 
 use embedded_graphics::pixelcolor::{Rgb888, RgbColor};
 use life::audio::Audio;
+use life::effects::{COMBOS, Effect, Mix};
 use life::ports::{AudioIn, Canvas, Profile};
-use life::render::Snapshot;
+use life::render::{Cues, Renderer, Snapshot};
 use life::show::Show;
 use life::species::SPECIES;
 use life::world::{End, World};
@@ -37,6 +40,34 @@ struct Silence;
 impl AudioIn for Silence {
     fn audio(&self, _now_ms: u64) -> Option<Audio> {
         None
+    }
+}
+
+/// An AudioSync v2 packet with the fields the show reads.
+fn packet(level: f32, peak: bool, bass: u8) -> [u8; 44] {
+    let mut p = [0u8; 44];
+    p[..6].copy_from_slice(b"00002\0");
+    p[12..16].copy_from_slice(&level.to_le_bytes());
+    p[16] = peak as u8;
+    p[18..22].copy_from_slice(&[bass; 4]);
+    p
+}
+
+/// Audio adapter: a steady four-on-the-floor at `BPM`, loud, each kick a
+/// burst of bass that decays until the next.
+struct Beat(Cell<Audio>);
+
+const BPM: u64 = 128;
+
+impl AudioIn for Beat {
+    fn audio(&self, now_ms: u64) -> Option<Audio> {
+        let beat_ms = 60_000 / BPM;
+        let phase = (now_ms % beat_ms) as f32 / beat_ms as f32;
+        let mut a = self.0.get();
+        let bass = (255.0 * (1.0 - phase) * (1.0 - phase)) as u8;
+        a.update(&packet(200.0 - 60.0 * phase, phase < 0.1, bass), now_ms);
+        self.0.set(a);
+        a.live(now_ms).copied()
     }
 }
 
@@ -71,9 +102,24 @@ fn write_png(path: &str, rgb: &[u8]) {
 }
 
 /// Runs the world in real time terms: `secs` of simulation rendered at `fps`,
-/// blending between steps like the device. Calls `frame` for each image.
-fn run(world: &mut World, secs: u32, fps: u32, mut frame: impl FnMut(u32, &[u8])) {
+/// blending between steps like the device, silent, effects as the director
+/// picks them. Calls `frame` for each image.
+fn run(world: &mut World, secs: u32, fps: u32, frame: impl FnMut(u32, &[u8])) {
     let mut show = Show::new(Img::PROFILE, 1);
+    run_with(world, secs, fps, &Silence, |prev, cur, t, now, img| {
+        show.frame(prev, cur, t, now, &Silence, img);
+    }, frame);
+}
+
+/// [`run`], with `audio` and drawing each frame with `draw`.
+fn run_with(
+    world: &mut World,
+    secs: u32,
+    fps: u32,
+    audio: &impl AudioIn,
+    mut draw: impl FnMut(&Snapshot, &Snapshot, u32, u64, &mut Img),
+    mut frame: impl FnMut(u32, &[u8]),
+) {
     let mut prev = Box::new(Snapshot::EMPTY);
     let mut cur = Box::new(Snapshot::EMPTY);
     world.snapshot(&mut cur);
@@ -82,15 +128,15 @@ fn run(world: &mut World, secs: u32, fps: u32, mut frame: impl FnMut(u32, &[u8])
     for f in 0..secs * fps {
         // Simulation time at this frame, in steps (fractional part blends).
         let t_steps = f as u64 * STEP_HZ as u64 * 256 / fps as u64;
+        let now = f as u64 * 1000 / fps as u64;
         while (steps + 1) * 256 <= t_steps {
-            world.step(None);
+            world.step(audio.audio(now).as_ref());
             steps += 1;
             std::mem::swap(&mut prev, &mut cur);
             world.snapshot(&mut cur);
         }
         let t = (t_steps - steps * 256) as u32;
-        let now = f as u64 * 1000 / fps as u64;
-        show.frame(&prev, &cur, t, now, &Silence, &mut img);
+        draw(&prev, &cur, t, now, &mut img);
         frame(f, &img.0);
     }
 }
@@ -156,12 +202,63 @@ fn bench() {
     println!("{:.1} µs/step", t.elapsed().as_secs_f64() * 1e6 / n as f64);
 }
 
+/// One GIF per effect combination, each at full strength for `CLIP_S`
+/// seconds (after `WARMUP_S`), to the 128 BPM beat. Coloured for a monitor
+/// (as the desktop app shows it), where the README is seen.
+fn combos() {
+    const CLIP_S: u32 = 5;
+    const WARMUP_S: u32 = 2;
+    const FPS: u32 = 25;
+    let dir = "../../docs/media";
+    fs::create_dir_all(dir).unwrap();
+    std::thread::scope(|s| {
+        for (i, combo) in COMBOS.iter().enumerate() {
+            s.spawn(move || {
+                let name = combo_name(combo);
+                let mut mix = Mix::default();
+                for e in combo.iter() {
+                    match e {
+                        Effect::Swirl => mix.swirl = 1.0,
+                        Effect::Warp => mix.warp = 1.0,
+                        Effect::Trails => mix.trails = 1.0,
+                    }
+                }
+                let path = format!("{dir}/{name}.gif");
+                let mut gif =
+                    gif::Encoder::new(BufWriter::new(File::create(&path).unwrap()), IMG as u16, IMG as u16, &[])
+                        .unwrap();
+                gif.set_repeat(gif::Repeat::Infinite).unwrap();
+                let audio = Beat(Cell::new(Audio::SILENT));
+                let mut r = Renderer::new(Profile { gamma: 1.0, planes: 8 });
+                let mut w = new_world(i as u32 * 31 + 5, None);
+                run_with(&mut w, WARMUP_S + CLIP_S, FPS, &audio, |prev, cur, t, now, img| {
+                    let cues = Cues { now_ms: now, audio: audio.audio(now), mix };
+                    r.render(prev, cur, t, &cues, img);
+                }, |f, rgb| {
+                    if f >= WARMUP_S * FPS {
+                        let mut frame = gif::Frame::from_rgb_speed(IMG as u16, IMG as u16, rgb, 10);
+                        frame.delay = (100 / FPS) as u16;
+                        gif.write_frame(&frame).unwrap();
+                    }
+                });
+                println!("wrote {path}");
+            });
+        }
+    });
+}
+
+/// File name for a combination: its effects, lower case, joined by `-`.
+fn combo_name(combo: &[Effect]) -> String {
+    combo.iter().map(|e| format!("{e:?}").to_lowercase()).collect::<Vec<_>>().join("-")
+}
+
 fn main() {
     fs::create_dir_all("out").unwrap();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("species") => species(),
         Some("bench") => bench(),
+        Some("combos") => combos(),
         Some("frames") => {
             // Frames every 0.5 s across the first scene changes.
             fs::create_dir_all("out/frames").unwrap();
@@ -213,16 +310,11 @@ fn main() {
 /// beats a second): returns (scenes, cut short).
 #[cfg(test)]
 fn scenes(audio: bool) -> (u32, u32) {
-    use life::audio::Audio;
     let mut w = new_world(9, None);
     let mut au = Audio::SILENT;
     let (mut scenes, mut early) = (0, 0);
     for k in 0..(STEP_HZ * 60 * 15) {
-        let mut p = [0u8; 44];
-        p[..6].copy_from_slice(b"00002\0");
-        p[12..16].copy_from_slice(&230f32.to_le_bytes());
-        p[16] = (k % (STEP_HZ / 2) < 3) as u8;
-        au.update(&p, k as u64 * 20 + 1);
+        au.update(&packet(230.0, k % (STEP_HZ / 2) < 3, 0), k as u64 * 20 + 1);
         w.last_end = None;
         w.step(audio.then_some(&au));
         if let Some((e, _)) = w.last_end {

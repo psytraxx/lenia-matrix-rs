@@ -10,6 +10,16 @@
 - Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
 
+## Effects
+
+The director runs one of these combinations at a time, switching every 30 s. Each clip runs 5 s at full strength to a steady 128 BPM beat (rendered with `cd tools/preview && cargo run --release -- combos`).
+
+| Warp | Swirl | Trails |
+|:---:|:---:|:---:|
+| ![Warp](docs/media/warp.gif) | ![Swirl](docs/media/swirl.gif) | ![Trails](docs/media/trails.gif) |
+| **Warp + Trails** | **Swirl + Warp** | **Swirl + Trails** |
+| ![Warp and trails](docs/media/warp-trails.gif) | ![Swirl and warp](docs/media/swirl-warp.gif) | ![Swirl and trails](docs/media/swirl-trails.gif) |
+
 ## Build and flash
 
     . ~/export-esp.sh
@@ -30,6 +40,7 @@ The same show in a window, reacting to the soundcard. Needs `../wled-audio-serve
     cd tools/preview
     cargo run --release              # out/lenia.gif + stills
     cargo run --release -- species   # how each species' scenes end
+    cargo run --release -- combos    # the effect clips above
 
 ## Credits
 
