@@ -3,7 +3,7 @@
 //! and mirrored into the four quadrants. Then three effects, each at the
 //! strength [`Mix`] gives (see [`super::effects`]): a swirl about each
 //! quadrant's centre, a radial warp (breathing lens, outward ripples, beat
-//! shockwaves) and feedback trails. With live audio, loudness sets the
+//! shockwaves), sparkle and feedback trails; last the palette ([`super::palette`]). With live audio, loudness sets the
 //! brightness, bass tightens the rings and drives the effects, and each beat
 //! jumps the hue and flashes.
 
@@ -11,7 +11,7 @@ use super::audio::Audio;
 use super::canvas::Output;
 use super::effects::Mix;
 use super::ports::{Canvas, Profile};
-use super::util::{cos, sin, sqrt};
+use super::util::{cos, hash, sin, sqrt};
 use super::{N, Q};
 
 /// One full trip around the colour wheel.
@@ -70,6 +70,18 @@ const TRAIL_MS: f32 = 400.0;
 /// easing back over `BEAT_MS`.
 const BASS_TRAIL: f32 = 3.0;
 const BEAT_TRAIL: f32 = 2.0;
+/// Sparkle: lit cells (density over `SPARKLE_MIN`) twinkle as small stars
+/// (the cell, and its four neighbours at `1/SPARKLE_ARM`), each flaring and
+/// fading over `TWINKLE_MS`; a cell starts one with a chance of
+/// `SPARKLE_RATE` in 256 per twinkle, up to `SPARKLE_BEAT` more right after
+/// a beat (easing back over `SPARKLE_BEAT_MS`). Drawn before the trails
+/// are stored, so with trails they stream out like comets.
+const TWINKLE_MS: u32 = 600;
+const SPARKLE_RATE: u32 = 10;
+const SPARKLE_BEAT: u32 = 64;
+const SPARKLE_BEAT_MS: u64 = 600;
+const SPARKLE_MIN: i16 = 24;
+const SPARKLE_ARM: u32 = 3;
 /// The warp is tabulated per frame over the radius in steps of 1/`RSTEPS`
 /// cell (float sqrt, sin and division are software on the S3).
 const RSTEPS: f32 = 4.0;
@@ -274,6 +286,28 @@ impl Renderer {
         let echo = if audio.is_some() && age < BEAT_MS { 1.0 - age as f32 / BEAT_MS as f32 } else { 0.0 };
         let trail_ms = TRAIL_MS * (1.0 + BEAT_TRAIL * echo);
         let fade = (256.0 * mix.trails * (1.0 - dt / trail_ms)).max(0.0) as u32;
+        let sparkle = (256.0 * mix.sparkle) as u32;
+        let sparkle_rate = SPARKLE_RATE
+            + if audio.is_some() && age < SPARKLE_BEAT_MS {
+                SPARKLE_BEAT * (SPARKLE_BEAT_MS - age) as u32 / SPARKLE_BEAT_MS as u32
+            } else {
+                0
+            };
+        // Each lit cell twinkles on its own clock; whether it does this
+        // time is a hash of the cell and the twinkle. Brightness 0..=255.
+        let twinkle = |x: usize, y: usize| -> u32 {
+            let i = y * Q + x;
+            if field[i].0 <= SPARKLE_MIN {
+                return 0;
+            }
+            let i = i as u32;
+            let tt = (now_ms as u32).wrapping_add(hash(i) % TWINKLE_MS);
+            if hash(i ^ (tt / TWINKLE_MS).wrapping_mul(0x9e37_79b9)) & 255 >= sparkle_rate {
+                return 0;
+            }
+            let b = 255 - ((tt % TWINKLE_MS) * 510 / TWINKLE_MS).abs_diff(255);
+            (b * b) >> 8
+        };
         self.out.next_frame();
         let c = (N as f32 - 1.0) / 2.0;
         let cq = (Q as f32 - 1.0) / 2.0;
@@ -305,6 +339,13 @@ impl Renderer {
                 let v = ((d * 3 / 2).min(255) * gain) >> 8;
                 let s = 255 - d.saturating_sub(200) * 2;
                 let mut px = hsv(h, s, v);
+                if sparkle > 0 {
+                    let (l, r, u, dn) = (fold(x as i32 - 1), fold(x as i32 + 1), fold(y as i32 - 1), fold(y as i32 + 1));
+                    let arms = twinkle(l, y).max(twinkle(r, y)).max(twinkle(x, u)).max(twinkle(x, dn));
+                    let b = twinkle(x, y).max(arms / SPARKLE_ARM);
+                    let w = ((b * sparkle) >> 8) as u8;
+                    px = Px { r: px.r.max(w), g: px.g.max(w), b: px.b.max(w) };
+                }
                 // Feedback: the last frame, sampled nearer the centre (so it
                 // streams outward), faded, wherever it is brighter.
                 let fx = ((c + (x as f32 - c) * zoom) * 256.0) as i32;
@@ -326,6 +367,7 @@ impl Renderer {
                     b: px.b.max(ch(|p| p.b)),
                 };
                 self.next[y * Q + x] = px;
+                let px = mix.tint.apply(px);
                 // One colour, four mirrored pixels (each dithered at its own
                 // position).
                 let (mx, my) = (N - 1 - x, N - 1 - y);

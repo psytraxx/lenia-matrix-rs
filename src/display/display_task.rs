@@ -29,7 +29,7 @@ pub(crate) async fn display_task(
     let mut prev = PREV.take();
     let mut cur = CUR.take();
     let mut show = Show::new(FBType::PROFILE, esp_hal::rng::Rng::new().random());
-    println!("effects: {:?}", show.effects());
+    println!("look: {:?}", show.look());
     let mut since = Instant::now();
 
     loop {
@@ -42,8 +42,8 @@ pub(crate) async fn display_task(
         }
         let t = (since.elapsed().as_micros() * 256 / step_period_us()).min(256) as u32;
         let t0 = Instant::now();
-        if let Some(effects) = show.frame(prev, cur, t, t0.as_millis(), &NetAudio, fb) {
-            println!("effects: {:?}", effects);
+        if let Some(look) = show.frame(prev, cur, t, t0.as_millis(), &NetAudio, fb) {
+            println!("look: {:?}", look);
         }
         RENDER_US.store(t0.elapsed().as_micros() as u32, Ordering::Relaxed);
         tx.signal(fb);

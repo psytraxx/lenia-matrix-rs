@@ -94,7 +94,7 @@ fn run(audio: &impl AudioIn, sink: &mut impl Sink, clock: Instant) {
     let seed = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos() as u32;
     let mut leds = Leds::new();
     let mut show = Show::new(Leds::PROFILE, seed);
-    println!("effects: {:?}", show.effects());
+    println!("look: {:?}", show.look());
 
     let mut world = Box::new(World::EMPTY);
     world.start(seed);
@@ -128,8 +128,8 @@ fn run(audio: &impl AudioIn, sink: &mut impl Sink, clock: Instant) {
         }
 
         let t = ((now - stepped_at).as_micros() * 256 / period.as_micros()).min(256) as u32;
-        if let Some(effects) = show.frame(&prev, &cur, t, now_ms, audio, &mut leds) {
-            println!("effects: {effects:?}");
+        if let Some(look) = show.frame(&prev, &cur, t, now_ms, audio, &mut leds) {
+            println!("look: {look:?}");
         }
         if !sink.show(&leds) {
             break;
