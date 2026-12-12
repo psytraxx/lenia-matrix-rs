@@ -1,8 +1,9 @@
 //! Which visual effects and palette run, and how strongly: the policy, kept
-//! apart from the renderer. The renderer always runs the same pipeline (swirl, radial
-//! warp, feedback trails) and only takes a strength per effect from 0
-//! (identity) to 1; switching effects is moving those strengths, which
-//! glide over `FADE_MS`, so changes morph instead of cutting.
+//! apart from the renderer. The renderer always runs the same pipeline (swirl,
+//! radial warp, feedback trails, swish, anaglyph) and only takes a strength
+//! per effect from 0 (identity) to 1; switching effects is moving those
+//! strengths, which glide over `FADE_MS`, so changes morph instead of
+//! cutting.
 
 use super::palette::{PALETTES, Palette, Tint};
 use super::util::Rng;
@@ -15,7 +16,15 @@ pub enum Effect {
     Warp,
     /// Glowing afterimages streaming out of the centre.
     Trails,
+    /// Spin blur: the picture smeared along circles about the centre.
+    Swish,
+    /// Double vision: red and cyan copies pulled apart sideways, like
+    /// 3D glasses.
+    Anaglyph,
 }
+
+/// Every effect, for fading each toward its target.
+const EFFECTS: [Effect; 5] = [Effect::Swirl, Effect::Warp, Effect::Trails, Effect::Swish, Effect::Anaglyph];
 
 /// The combinations the director picks from: none (the plain picture) up to
 /// two effects.
@@ -27,6 +36,10 @@ pub const COMBOS: &[&[Effect]] = &[
     &[Effect::Swirl, Effect::Warp],
     &[Effect::Swirl, Effect::Trails],
     &[],
+    &[Effect::Swish],
+    &[Effect::Anaglyph],
+    &[Effect::Swirl, Effect::Swish],
+    &[Effect::Warp, Effect::Anaglyph],
 ];
 /// How long a combination stays.
 pub const SWITCH_MS: u64 = 30_000;
@@ -47,6 +60,8 @@ pub struct Mix {
     pub swirl: f32,
     pub warp: f32,
     pub trails: f32,
+    pub swish: f32,
+    pub anaglyph: f32,
     pub sparkle: f32,
     pub tint: Tint,
 }
@@ -65,6 +80,8 @@ impl Mix {
             Effect::Swirl => &mut self.swirl,
             Effect::Warp => &mut self.warp,
             Effect::Trails => &mut self.trails,
+            Effect::Swish => &mut self.swish,
+            Effect::Anaglyph => &mut self.anaglyph,
         }
     }
 }
@@ -127,7 +144,7 @@ impl Director {
         }
         let step = now_ms.saturating_sub(self.last_ms).min(100) as f32 / FADE_MS;
         self.last_ms = now_ms;
-        for e in [Effect::Swirl, Effect::Warp, Effect::Trails] {
+        for e in EFFECTS {
             let target = if self.combo().contains(&e) { 1.0 } else { 0.0 };
             let s = self.mix.get_mut(e);
             *s = if *s < target { (*s + step).min(target) } else { (*s - step).max(target) };
@@ -177,8 +194,10 @@ mod tests {
             Effect::Swirl => m.swirl,
             Effect::Warp => m.warp,
             Effect::Trails => m.trails,
+            Effect::Swish => m.swish,
+            Effect::Anaglyph => m.anaglyph,
         };
-        for e in [Effect::Swirl, Effect::Warp, Effect::Trails] {
+        for e in EFFECTS {
             assert_eq!(on(&m, e), if first.contains(&e) { 1.0 } else { 0.0 });
         }
         // A different combination after SWITCH_MS.
@@ -186,7 +205,7 @@ mod tests {
             m = d.update(t);
         }
         assert_ne!(d.combo(), first);
-        for e in [Effect::Swirl, Effect::Warp, Effect::Trails] {
+        for e in EFFECTS {
             assert_eq!(on(&m, e), if d.combo().contains(&e) { 1.0 } else { 0.0 });
         }
     }

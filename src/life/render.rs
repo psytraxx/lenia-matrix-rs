@@ -1,11 +1,12 @@
 //! Turns snapshots into colours: full-saturation hue from time, density,
 //! distance from the centre and growth, blended between the last two steps
-//! and mirrored into the four quadrants. Then three effects, each at the
+//! and mirrored into the four quadrants. Then the effects, each at the
 //! strength [`Mix`] gives (see [`super::effects`]): a swirl about each
 //! quadrant's centre, a radial warp (breathing lens, outward ripples, beat
-//! shockwaves), sparkle and feedback trails; last the palette ([`super::palette`]). With live audio, loudness sets the
-//! brightness, bass tightens the rings and drives the effects, and each beat
-//! jumps the hue and flashes.
+//! shockwaves), sparkle, feedback trails and a spin blur (swish); then the
+//! palette ([`super::palette`]), and last a red/cyan split (anaglyph). With
+//! live audio, loudness sets the brightness, bass tightens the rings and
+//! drives the effects, and each beat jumps the hue and flashes.
 
 use super::audio::Audio;
 use super::canvas::Output;
@@ -82,6 +83,22 @@ const SPARKLE_BEAT: u32 = 64;
 const SPARKLE_BEAT_MS: u64 = 600;
 const SPARKLE_MIN: i16 = 24;
 const SPARKLE_ARM: u32 = 3;
+/// Swish: copies of the picture turned about the centre by up to ±`SWISH`
+/// radians (`SWISH_TAPS` turns each way), each fainter the further it is
+/// turned, stay wherever they are brighter: light streaks along circles.
+/// Bass widens them up to `1 + BASS_SWISH` times, and each beat whooshes
+/// them up to `BEAT_SWISH` radians further, easing back over `BEAT_MS`.
+const SWISH: f32 = 0.08;
+const BASS_SWISH: f32 = 1.0;
+const BEAT_SWISH: f32 = 0.2;
+const SWISH_TAPS: usize = 3;
+/// Anaglyph: the red channel comes from the picture shifted `SPLIT` cells
+/// one way, green and blue from it shifted the other way (red/cyan double
+/// vision, overlaps keep their colour), bass and beats pulling up to
+/// `BASS_SPLIT` and `BEAT_SPLIT` cells further apart.
+const SPLIT: f32 = 1.0;
+const BASS_SPLIT: f32 = 1.0;
+const BEAT_SPLIT: f32 = 1.5;
 /// The warp is tabulated per frame over the radius in steps of 1/`RSTEPS`
 /// cell (float sqrt, sin and division are software on the S3).
 const RSTEPS: f32 = 4.0;
@@ -135,6 +152,35 @@ impl Snapshot {
         Snapshot { a: [0; Q * Q], g: [0; Q * Q], hue: 0 };
 }
 
+/// `buf` (a quadrant) at panel position (`sx`, `sy`) in 1/256 cells, offset
+/// by `N` cells so truncation floors (see `fixed`), bilinear, mirrored and
+/// wrapped like the world.
+#[inline(always)]
+fn sample(buf: &[Px; Q * Q], sx: i32, sy: i32) -> (u32, u32, u32) {
+    let (tx, ty) = ((sx & 255) as u32, (sy & 255) as u32);
+    let (x0, y0) = ((sx >> 8) - N as i32, (sy >> 8) - N as i32);
+    let (xa, xb, ya, yb) = (fold(x0), fold(x0 + 1), fold(y0) * Q, fold(y0 + 1) * Q);
+    let (p00, p10, p01, p11) = (buf[xa + ya], buf[xb + ya], buf[xa + yb], buf[xb + yb]);
+    let ch = |get: fn(&Px) -> u8| {
+        let top = get(&p00) as u32 * (256 - tx) + get(&p10) as u32 * tx;
+        let bottom = get(&p01) as u32 * (256 - tx) + get(&p11) as u32 * tx;
+        (top * (256 - ty) + bottom * ty) >> 16
+    };
+    (ch(|p| p.r), ch(|p| p.g), ch(|p| p.b))
+}
+
+/// `buf` at (`sx`, `sy`) like `sample`, but the nearest cell: a quarter of
+/// the work, for the faded swish taps where blending doesn't show.
+#[inline(always)]
+fn nearest(buf: &[Px; Q * Q], sx: i32, sy: i32) -> Px {
+    buf[fold(((sy + 128) >> 8) - N as i32) * Q + fold(((sx + 128) >> 8) - N as i32)]
+}
+
+/// A panel coordinate in `sample`'s units, times `scale` (256 or 65536).
+fn fixed(v: f32, scale: f32) -> i32 {
+    ((v + N as f32) * scale) as i32
+}
+
 /// Folds a panel coordinate (any integer) into the top-left quadrant: the
 /// world wraps around (a torus) and mirrors at both centre lines.
 #[inline(always)]
@@ -173,6 +219,8 @@ pub struct Renderer {
     /// the next frame is written to, and when the last frame was drawn.
     trail: [Px; Q * Q],
     next: [Px; Q * Q],
+    /// The finished frame (swished, coloured), before the anaglyph.
+    shown: [Px; Q * Q],
     last_ms: u64,
 }
 
@@ -194,6 +242,7 @@ impl Renderer {
             bass: 0.0,
             trail: [Px { r: 0, g: 0, b: 0 }; Q * Q],
             next: [Px { r: 0, g: 0, b: 0 }; Q * Q],
+            shown: [Px { r: 0, g: 0, b: 0 }; Q * Q],
             last_ms: 0,
         }
     }
@@ -367,11 +416,69 @@ impl Renderer {
                     b: px.b.max(ch(|p| p.b)),
                 };
                 self.next[y * Q + x] = px;
-                let px = mix.tint.apply(px);
-                // One colour, four mirrored pixels (each dithered at its own
-                // position).
+            }
+        }
+        // Swish: the picture turned about the centre a little each way,
+        // fading with the turn (cos, sin, weight of 256).
+        let swish = mix.swish * (SWISH * (1.0 + BASS_SWISH * self.bass) + BEAT_SWISH * echo);
+        let mut turns = [(1.0f32, 0.0f32, 0u32); 2 * SWISH_TAPS];
+        for (k, turn) in turns.iter_mut().enumerate() {
+            let tap = k / 2 + 1;
+            let a = swish * tap as f32 / SWISH_TAPS as f32 * if k % 2 == 0 { 1.0 } else { -1.0 };
+            *turn = (cos(a), sin(a), (256 * (SWISH_TAPS + 1 - tap) / (SWISH_TAPS + 1)) as u32);
+        }
+        for y in 0..Q {
+            let row = y * Q;
+            if swish > 0.0 {
+                // Turned coordinates are linear along a row: start and step
+                // per turn, in 1/65536 cells so 32 steps don't drift.
+                let dy = y as f32 - c;
+                let mut at = [(0i32, 0i32, 0i32, 0i32); 2 * SWISH_TAPS];
+                for (a, &(cs, sn, _)) in at.iter_mut().zip(&turns) {
+                    let (u, v) = (c - c * cs - dy * sn, c - c * sn + dy * cs);
+                    *a = (fixed(u, 65536.0), fixed(v, 65536.0), (cs * 65536.0) as i32, (sn * 65536.0) as i32);
+                }
+                for x in 0..Q {
+                    let mut p = self.next[row + x];
+                    for (a, &(_, _, w)) in at.iter_mut().zip(&turns) {
+                        let q = nearest(&self.next, a.0 >> 8, a.1 >> 8);
+                        (a.0, a.1) = (a.0 + a.2, a.1 + a.3);
+                        let f = |v: u8| ((v as u32 * w) >> 8) as u8;
+                        p = Px { r: p.r.max(f(q.r)), g: p.g.max(f(q.g)), b: p.b.max(f(q.b)) };
+                    }
+                    self.shown[row + x] = mix.tint.apply(p);
+                }
+            } else {
+                for x in 0..Q {
+                    self.shown[row + x] = mix.tint.apply(self.next[row + x]);
+                }
+            }
+        }
+        // Anaglyph: red from one side, cyan from the other. The right half
+        // is the left mirrored, so it takes them the other way round and
+        // the whole picture splits the same way.
+        let split = mix.anaglyph * (SPLIT + BASS_SPLIT * self.bass + BEAT_SPLIT * echo);
+        let shift = (split * 256.0) as i32;
+        for y in 0..Q {
+            for x in 0..Q {
+                let i = y * Q + x;
+                let (left, right) = if split > 0.0 {
+                    let (sx, sy) = (fixed(x as f32, 256.0), fixed(y as f32, 256.0));
+                    let a = sample(&self.shown, sx + shift, sy);
+                    let b = sample(&self.shown, sx - shift, sy);
+                    let px = |red: (u32, u32, u32), cyan: (u32, u32, u32)| Px {
+                        r: red.0 as u8,
+                        g: cyan.1 as u8,
+                        b: cyan.2 as u8,
+                    };
+                    (px(a, b), px(b, a))
+                } else {
+                    (self.shown[i], self.shown[i])
+                };
+                // One colour per half, four mirrored pixels (each dithered
+                // at its own position).
                 let (mx, my) = (N - 1 - x, N - 1 - y);
-                for (px_x, px_y) in [(x, y), (mx, y), (x, my), (mx, my)] {
+                for (px_x, px_y, px) in [(x, y, left), (mx, y, right), (x, my, left), (mx, my, right)] {
                     canvas.set(px_x as i32, px_y as i32, self.out.map(px_x, px_y, px));
                 }
             }

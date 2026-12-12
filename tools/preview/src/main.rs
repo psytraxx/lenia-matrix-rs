@@ -246,6 +246,8 @@ fn combos() {
                         Effect::Swirl => mix.swirl = 1.0,
                         Effect::Warp => mix.warp = 1.0,
                         Effect::Trails => mix.trails = 1.0,
+                        Effect::Swish => mix.swish = 1.0,
+                        Effect::Anaglyph => mix.anaglyph = 1.0,
                     }
                 }
                 clip(&format!("{MEDIA}/{}.gif", combo_name(combo)), i as u32 * 31 + 5, mix);
