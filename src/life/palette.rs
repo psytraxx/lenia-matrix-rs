@@ -14,11 +14,6 @@ pub enum Palette {
     /// The psychedelic HSV colours as rendered.
     #[default]
     Natural,
-    /// Photo negative, held to `INVERT_MAX` so the lit background stays
-    /// gentle (and the panel's current sane).
-    Invert,
-    /// Monochrome by value.
-    Grey,
     /// On or off at `BINARY_THRESHOLD`.
     Binary,
     /// Value along a heat scale: black, blue, magenta, orange, white.
@@ -34,8 +29,6 @@ pub enum Palette {
 /// The palettes the director picks from.
 pub const PALETTES: &[Palette] = &[
     Palette::Natural,
-    Palette::Invert,
-    Palette::Grey,
     Palette::Binary,
     Palette::Thermal,
     Palette::Duotone,
@@ -43,7 +36,6 @@ pub const PALETTES: &[Palette] = &[
     Palette::Complement,
 ];
 
-const INVERT_MAX: u32 = 160;
 const BINARY_THRESHOLD: u8 = 60;
 /// Gradient stops: value, colour.
 const THERMAL: &[(u8, [u8; 3])] =
@@ -55,11 +47,6 @@ impl Palette {
         let v = p.r.max(p.g).max(p.b);
         match self {
             Palette::Natural => p,
-            Palette::Invert => {
-                let inv = |c: u8| ((255 - c as u32) * INVERT_MAX / 255) as u8;
-                Px { r: inv(p.r), g: inv(p.g), b: inv(p.b) }
-            }
-            Palette::Grey => Px { r: v, g: v, b: v },
             Palette::Binary => {
                 let b = if v >= BINARY_THRESHOLD { 255 } else { 0 };
                 Px { r: b, g: b, b }
@@ -115,17 +102,15 @@ mod tests {
         let red = Px { r: 200, g: 40, b: 0 };
         let black = Px::default();
         assert_eq!(Palette::Natural.apply(red), red);
-        assert_eq!(Palette::Grey.apply(red), Px { r: 200, g: 200, b: 200 });
         assert_eq!(Palette::Binary.apply(red), Px { r: 255, g: 255, b: 255 });
         assert_eq!(Palette::Binary.apply(black), black);
-        assert_eq!(Palette::Invert.apply(black), Px { r: 160, g: 160, b: 160 });
         assert_eq!(Palette::Complement.apply(red), Px { r: 0, g: 160, b: 200 });
         assert_eq!(Palette::Posterize.apply(red), Px { r: 255, g: 0, b: 0 });
         for p in [Palette::Thermal, Palette::Duotone] {
             assert_eq!(p.apply(black), black);
             assert!(p.apply(Px { r: 255, g: 255, b: 255 }).g >= 250);
         }
-        let half = Tint { from: Palette::Natural, to: Palette::Grey, t: 128 };
-        assert_eq!(half.apply(red), Px { r: 200, g: 120, b: 100 });
+        let half = Tint { from: Palette::Natural, to: Palette::Binary, t: 128 };
+        assert_eq!(half.apply(red), Px { r: 227, g: 147, b: 127 });
     }
 }
