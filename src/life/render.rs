@@ -45,6 +45,16 @@ const BEAT_WAVE_WIDTH: f32 = 5.0;
 const BEAT_WAVE_MS: u64 = 600;
 /// Centre to corner, in cells.
 const REACH: f32 = core::f32::consts::FRAC_1_SQRT_2 * N as f32;
+/// Feedback: the previous frame, zoomed outward by `TRAIL_ZOOM` per second
+/// and faded with time constant `TRAIL_MS`, stays wherever it is brighter
+/// than the new picture: glowing afterimages that stream out of the centre.
+const TRAIL_ZOOM: f32 = 0.25;
+const TRAIL_MS: f32 = 400.0;
+/// Audio feedback: bass speeds the outward stream up to `1 + BASS_TRAIL`
+/// times; a beat makes trails last up to `1 + BEAT_TRAIL` times longer,
+/// easing back over `BEAT_MS`.
+const BASS_TRAIL: f32 = 3.0;
+const BEAT_TRAIL: f32 = 2.0;
 /// The warp is tabulated per frame over the radius in steps of 1/`RSTEPS`
 /// cell (float sqrt, sin and division are software on the S3).
 const RSTEPS: f32 = 4.0;
@@ -121,6 +131,11 @@ pub struct Renderer {
     beat_hue: i32,
     /// Smoothed bass, 0..=1.
     bass: f32,
+    /// The last frame's colours over the quadrant (feedback), the buffer
+    /// the next frame is written to, and when the last frame was drawn.
+    trail: [Px; Q * Q],
+    next: [Px; Q * Q],
+    last_ms: u64,
 }
 
 impl Renderer {
@@ -131,7 +146,12 @@ impl Renderer {
             let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
             *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
         }
-        Self { out: Output::new(GAMMA, planes), radius, beats: 0, beat_ms: 0, beat_hue: 0, bass: 0.0 }
+        Self { out: Output::new(GAMMA, planes), radius, beats: 0, beat_ms: 0, beat_hue: 0,
+            bass: 0.0,
+            trail: [Px { r: 0, g: 0, b: 0 }; Q * Q],
+            next: [Px { r: 0, g: 0, b: 0 }; Q * Q],
+            last_ms: 0,
+        }
     }
 
     /// Draws `prev` blended toward `cur` by `t` (0..=256); `now_ms` drives
@@ -205,6 +225,13 @@ impl Renderer {
             *f = (((a0 + (a1 - a0) * t / 256) >> 8) as i16, (g0 + (g1 - g0) * t / 256) as i16);
         }
         let cell = |i: usize| (field[i].0 as i32, field[i].1 as i32);
+        // Feedback zoom and fade for the time since the last frame.
+        let dt = now_ms.saturating_sub(self.last_ms).min(100) as f32;
+        self.last_ms = now_ms;
+        let zoom = 1.0 - TRAIL_ZOOM * (1.0 + BASS_TRAIL * self.bass) * dt / 1000.0;
+        let echo = if audio.is_some() && age < BEAT_MS { 1.0 - age as f32 / BEAT_MS as f32 } else { 0.0 };
+        let trail_ms = TRAIL_MS * (1.0 + BEAT_TRAIL * echo);
+        let fade = (256.0 * (1.0 - dt / trail_ms)).max(0.0) as u32;
         self.out.next_frame();
         let c = (N as f32 - 1.0) / 2.0;
         for y in 0..Q {
@@ -230,7 +257,28 @@ impl Renderer {
                 // Bright quickly, white-hot cores.
                 let v = ((d * 3 / 2).min(255) * gain) >> 8;
                 let s = 255 - d.saturating_sub(200) * 2;
-                let px = hsv(h, s, v);
+                let mut px = hsv(h, s, v);
+                // Feedback: the last frame, sampled nearer the centre (so it
+                // streams outward), faded, wherever it is brighter.
+                let fx = ((c + (x as f32 - c) * zoom) * 256.0) as i32;
+                let fy = ((c + (y as f32 - c) * zoom) * 256.0) as i32;
+                let (tx, ty) = (fx & 255, fy & 255);
+                let (xa, ya) = ((fx >> 8) as usize, (fy >> 8) as usize);
+                let (xb, yb) = (fold(xa as i32 + 1), fold(ya as i32 + 1) * Q);
+                let ya = ya * Q;
+                let tr = &self.trail;
+                let (p00, p10, p01, p11) = (tr[xa + ya], tr[xb + ya], tr[xa + yb], tr[xb + yb]);
+                let ch = |f: fn(&Px) -> u8| {
+                    let top = f(&p00) as u32 * (256 - tx) as u32 + f(&p10) as u32 * tx as u32;
+                    let bottom = f(&p01) as u32 * (256 - tx) as u32 + f(&p11) as u32 * tx as u32;
+                    ((((top * (256 - ty) as u32 + bottom * ty as u32) >> 16) * fade) >> 8) as u8
+                };
+                px = Px {
+                    r: px.r.max(ch(|p| p.r)),
+                    g: px.g.max(ch(|p| p.g)),
+                    b: px.b.max(ch(|p| p.b)),
+                };
+                self.next[y * Q + x] = px;
                 // One colour, four mirrored pixels (each dithered at its own
                 // position).
                 let (mx, my) = (N - 1 - x, N - 1 - y);
@@ -239,5 +287,6 @@ impl Renderer {
                 }
             }
         }
+        core::mem::swap(&mut self.trail, &mut self.next);
     }
 }

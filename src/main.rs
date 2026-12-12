@@ -212,7 +212,8 @@ async fn main(spawner: Spawner) {
     };
 
     use esp_hal::system::Stack;
-    const DISPLAY_STACK_SIZE: usize = 16384;
+    // The renderer (with its feedback buffers) lives on this stack.
+    const DISPLAY_STACK_SIZE: usize = 32768;
     let app_core_stack = mk_static!(Stack<DISPLAY_STACK_SIZE>, Stack::new());
     esp_rtos::start_second_core(
         peripherals.CPU_CTRL,
