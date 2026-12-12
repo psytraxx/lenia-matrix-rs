@@ -22,14 +22,6 @@ pub struct Params {
     pub rings: u8,
 }
 
-/// Per-step statistics, for the curator.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Stats {
-    /// Sum of A.
-    pub mass: f32,
-    /// Sum of |ΔA| this step.
-    pub motion: f32,
-}
 
 /// Growth lookup table resolution (entries across `mu ± GLUT_SIGMAS·sigma`).
 const GLUT: usize = 1024;
@@ -121,8 +113,9 @@ impl Lenia {
         self.work[i].re
     }
 
-    /// One Lenia step. A, K and U are real, which the FFTs exploit (about
-    /// half the work of a plain complex 2D FFT pair):
+    /// One Lenia step; returns the mass (sum of A). A, K and U are real,
+    /// which the FFTs exploit (about half the work of a plain complex 2D
+    /// FFT pair):
     ///
     /// - Rows go two at a time through one complex FFT (`a + i·b`), then are
     ///   split by symmetry: `A[k] = (Z[k] + Z*[N-k]) / 2`,
@@ -135,7 +128,7 @@ impl Lenia {
     // the renderer's hot loop competes for it.
     #[cfg_attr(target_os = "none", unsafe(link_section = ".rwtext.lenia_step"))]
     #[inline(never)]
-    pub fn step(&mut self) -> Stats {
+    pub fn step(&mut self) -> f32 {
         const H: usize = N / 2;
         let w = &mut self.work;
         let mut line = [C::ZERO; N];
@@ -178,7 +171,7 @@ impl Lenia {
         // with G, so the work area can hold G afterwards.
         let dt = 1.0 / self.p.t;
         let (lo, scale) = (self.glut_lo, self.glut_scale);
-        let mut st = Stats::default();
+        let mut mass = 0.0;
         for p in (0..N).step_by(2) {
             let (r0, r1) = (p * N, (p + 1) * N);
             for k in 0..N {
@@ -206,14 +199,13 @@ impl Lenia {
                     };
                     let a = &mut self.a[r + x];
                     let new = (*a + dt * g).clamp(0.0, 1.0);
-                    st.motion += (new - *a).abs();
-                    st.mass += new;
+                    mass += new;
                     *a = new;
                     w[r + x] = C { re: g, im: 0.0 };
                 }
             }
         }
-        st
+        mass
     }
 }
 

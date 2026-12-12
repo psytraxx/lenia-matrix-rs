@@ -3,8 +3,9 @@
 [Lenia](https://chakazul.github.io/lenia.html) artificial life on a 64×64 HUB75 LED panel, driven by an ESP32-S3 (Huidu HD-WF2) in `no_std` Rust.
 
 - Core 0 runs the simulation: a 64×64 torus, convolution via f32 FFT.
-- Core 1 renders: per-species palettes, blending between steps, gamma and temporal dithering.
-- A curator releases real creatures from Bert Chan's catalogue (Orbium, Scutium, Kronium, Gyrorbium, …), watches them, and fades to the next species when a world dies, boils over, freezes or gets old.
+- The world is a kaleidoscope: mirrored in both axes, so only one quadrant is computed for display.
+- Core 1 renders psychedelic HSV colour (time, density, distance from the centre, growth), blending between steps, gamma and temporal dithering.
+- A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and every 12 s releases the next species into what is left of the last.
 
 ## Build and flash
 
@@ -15,7 +16,7 @@
 
     cd tools/preview
     cargo run --release              # out/lenia.gif + stills
-    cargo run --release -- species   # how the curated species fare
+    cargo run --release -- species   # how each species' scenes end
 
 ## Credits
 

@@ -1,5 +1,5 @@
-//! Lenia on a 64×64 torus, with a curator that keeps it interesting, and the
-//! renderer that turns it into panel colours.
+//! Lenia on a 64×64 torus as a kaleidoscope, with a curator that changes
+//! scene on a fixed beat, and the renderer that turns it into panel colours.
 //!
 //! Hardware-agnostic: no `crate::` paths, no esp crates, math via `util`
 //! (libm). `tools/preview` includes this module to run the very same code on
@@ -22,21 +22,23 @@ pub mod zoo;
 /// Grid size: one cell per LED. Must be a power of two (FFT).
 pub const N: usize = 64;
 
-/// Kaleidoscope: the world is kept mirror-symmetric across both centre
-/// lines, so one 32×32 quadrant is all that is seeded, snapshotted and
+/// The world is kept mirror-symmetric across both centre lines (a
+/// kaleidoscope), so one Q×Q quadrant is all that is seeded, snapshotted and
 /// rendered. Lenia's kernel is symmetric, so the rules themselves preserve
 /// the symmetry; creatures meet their own reflections at the mirrors.
-pub const KALEIDO: bool = true;
-/// Quadrant size in kaleidoscope mode.
 pub const Q: usize = N / 2;
-/// Creature size in kaleidoscope mode (kernel radius and pattern), so
-/// creatures fit a quadrant without fusing with their own reflections.
-/// Lenia is close to scale-invariant: a scaled creature behaves alike.
-/// 0.5 gives fine, busy detail; 0.85 bold shapes that still fit.
-pub const KALEIDO_SCALE: f32 = 0.85;
+/// Creature size (kernel radius and pattern), so creatures fit a quadrant
+/// without fusing with their own reflections. Lenia is close to
+/// scale-invariant: a scaled creature behaves alike. 0.5 gives fine, busy
+/// detail; 0.85 bold shapes that still fit.
+pub const SCALE: f32 = 0.85;
 
-/// Simulation steps per second: sets how fast creatures move. Each species'
-/// `T` then sets how much Lenia time one step is, so species with larger `T`
-/// move more slowly. On the S3 at 240 MHz a step costs ~8.7 ms, so 50 Hz
-/// keeps core 0 under half busy.
+/// Slow motion: each step advances Lenia time by 1/(T·SLOWDOWN) instead of
+/// 1/T, so creatures move and grow this many times slower while the step
+/// rate (and smoothness) stays the same.
+pub const SLOWDOWN: f32 = 3.0;
+
+/// Simulation steps per second. Each species' `T` (times `SLOWDOWN`) sets
+/// how much Lenia time one step is. On the S3 at 240 MHz a step costs
+/// ~8.4 ms, so 50 Hz keeps core 0 under half busy.
 pub const STEP_HZ: u32 = 50;
