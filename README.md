@@ -23,6 +23,7 @@ The same show in a window, reacting to the soundcard. Needs `../wled-audio-serve
     cargo run --release              # whatever the computer is playing (monitor of the default output)
     cargo run --release -- choose    # pick an input from a list
     cargo run --release -- <input>   # an input by name
+    cargo run --release -- record 180 lenia.mp4   # 3 min video of the show with the music (needs ffmpeg)
 
 ## Preview on the desktop
 

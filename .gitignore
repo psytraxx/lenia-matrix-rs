@@ -1,5 +1,6 @@
 target/
 /tools/preview/out
+/tools/desktop/*.mp4
 image.bin
 # WiFi credentials, read by build.rs (see wifi.env.example).
 wifi.env
