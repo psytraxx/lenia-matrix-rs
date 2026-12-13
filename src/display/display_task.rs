@@ -1,7 +1,7 @@
 use embassy_executor::task;
 use embassy_time::Instant;
 use esp_hal::system::Cpu;
-use esp_println::println;
+use crate::console::println;
 use static_cell::ConstStaticCell;
 
 use crate::life::ports::Canvas;
