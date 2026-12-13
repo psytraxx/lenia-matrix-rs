@@ -51,6 +51,9 @@ const NROWS: usize = compute_rows(ROWS);
 /// LCD_CAM can only divide 160 MHz, so the next steps are 22.86, 26.67 and
 /// 32 MHz: worth a try for 7 planes if the panel takes it without ghosting.
 pub(crate) const PIXEL_CLOCK: Rate = Rate::from_mhz(20);
+/// Panel brightness, 0 = dark, 255 = full, applied as the OE (on-time)
+/// window so every bit plane's levels stay usable.
+const BRIGHTNESS: u8 = 255;
 
 type FBType = DmaFrameBuffer<NROWS, COLS, PLANES>;
 type FrameBufferExchange = Signal<CriticalSectionRawMutex, &'static mut FBType>;
@@ -92,9 +95,6 @@ async fn sim_task(
     let mut last_report = Instant::now();
     let mut last_species = usize::MAX;
     loop {
-        if control::take_skip() {
-            world.skip();
-        }
         let t0 = Instant::now();
         world.step(NetAudio.audio(t0.as_millis()).as_ref());
         let t1 = Instant::now();
@@ -176,6 +176,9 @@ async fn main(spawner: Spawner) {
     static FB0: ConstStaticCell<FBType> = ConstStaticCell::new(FBType::new());
     static FB1: ConstStaticCell<FBType> = ConstStaticCell::new(FBType::new());
     let (fb0, fb1) = (FB0.take(), FB1.take());
+    // Drawing leaves the OE window in place, so setting it once is enough.
+    fb0.set_brightness(BRIGHTNESS);
+    fb1.set_brightness(BRIGHTNESS);
 
     let hub75_peripherals = Hub75Peripherals {
         lcd_cam: peripherals.LCD_CAM,

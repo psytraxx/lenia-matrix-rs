@@ -43,11 +43,6 @@ pub(crate) async fn display_task(
             since = Instant::now();
         }
         let t = (since.elapsed().as_micros() * 256 / step_period_us()).min(256) as u32;
-        // Each of the two buffers takes a new brightness when it comes
-        // round: the OE window stays in place while drawing.
-        if fb.brightness() != control::brightness() {
-            fb.set_brightness(control::brightness());
-        }
         show.control(control::controls());
         let t0 = Instant::now();
         if let Some(look) = show.frame(prev, cur, t, t0.as_millis(), &NetAudio, fb) {

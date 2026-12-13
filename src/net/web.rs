@@ -1,7 +1,9 @@
-//! A small web server on port 80, on both networks: `/` the control page
-//! (over the API in [`super::api`]), `/console` a page that shows the
-//! console live, `/log?from=<offset>` the console output since that offset
-//! (the next one in the `X-Next` header).
+//! A small web server on port 80, on both networks: `/` the page with the
+//! controls and the console, over the API in [`super::api`]. The page polls
+//! `/state?from=<offset>`: the controls' state and the console output since
+//! that offset (`log`, starting at `from`, up to `next`).
+
+use core::fmt::Write;
 
 use embassy_net::Stack;
 use embassy_net::tcp::TcpSocket;
@@ -17,12 +19,14 @@ pub(super) const SOCKETS: usize = 2;
 
 /// How long a client may take before it is dropped.
 const TIMEOUT: Duration = Duration::from_secs(10);
-/// Output sent per write; `/log` streams in pieces of this size, and the
-/// API's answers are written into it.
+/// The buffer the API's answers are written into, and the console output
+/// escaped on its way out.
 const CHUNK: usize = 512;
+/// Console bytes escaped at a time: at most 6 bytes each escaped, so they
+/// fit in the rest of the buffer.
+const RAW: usize = 64;
 
-const CONTROL_PAGE: &str = include_str!("pages/control.html");
-const CONSOLE_PAGE: &str = include_str!("pages/console.html");
+const PAGE: &str = include_str!("pages/index.html");
 
 /// Answers one connection at a time; [`SOCKETS`] of these run per network.
 #[embassy_executor::task(pool_size = 4)]
@@ -66,54 +70,83 @@ async fn answer(
     let path = core::str::from_utf8(words.next().unwrap_or(&[])).unwrap_or("");
 
     if path == "/" {
-        page(socket, CONTROL_PAGE).await
-    } else if path == "/console" {
-        page(socket, CONSOLE_PAGE).await
+        send(socket, b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n").await?;
+        send(socket, PAGE.as_bytes()).await
     } else if path == "/options" {
         json(socket, chunk, |t| api::options(t)).await
-    } else if path == "/state" {
-        json(socket, chunk, |t| api::state(t)).await
+    } else if path == "/state" || path.starts_with("/state?") {
+        let from = path.strip_prefix("/state?from=").and_then(|f| f.parse().ok()).unwrap_or(0);
+        state(socket, chunk, from).await
     } else if let Some(query) = path.strip_prefix("/set?") {
         if method != b"POST" {
             send(socket, b"HTTP/1.1 405 Method Not Allowed\r\nAllow: POST\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
         } else if api::set(query).is_none() {
             send(socket, b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
         } else {
-            json(socket, chunk, |t| api::state(t)).await
+            json(socket, chunk, |t| {
+                t.write_str("{")?;
+                api::state(t)?;
+                t.write_str("}")
+            })
+            .await
         }
-    } else if let Some(from) = path.strip_prefix("/log?from=") {
-        let from = from.parse().unwrap_or(0);
-        // Up to the end as it is now: later lines come with the next poll.
-        let (mut at, end) = console::span(from);
-        let mut buf = [0u8; 256];
-        let mut header = Text::new(&mut buf);
-        let _ = core::fmt::write(
-            &mut header,
-            format_args!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n\
-                 Cache-Control: no-store\r\nX-From: {}\r\nX-Next: {}\r\n\
-                 Content-Length: {}\r\nConnection: close\r\n\r\n",
-                at,
-                end,
-                end - at
-            ),
-        );
-        send(socket, header.bytes()).await?;
-        while at < end {
-            let want = chunk.len().min((end - at) as usize);
-            let n = console::read(at, &mut chunk[..want]);
-            if n == 0 {
-                // Overwritten while it was being sent: the length no longer
-                // holds, so end the connection.
-                break;
-            }
-            send(socket, &chunk[..n]).await?;
-            at += n as u64;
-        }
-        Ok(())
     } else {
         send(socket, b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
     }
+}
+
+/// The controls' state and the console output from offset `from` (or the
+/// oldest kept) up to now, streamed: the length isn't known up front, so
+/// the answer ends with the connection.
+async fn state(socket: &mut TcpSocket<'_>, chunk: &mut [u8], from: u64) -> Result<(), embassy_net::tcp::Error> {
+    let (mut at, end) = console::span(from);
+    let mut head = [0u8; 384];
+    let mut text = Text::new(&mut head);
+    let written = text.write_str(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n\
+         Connection: close\r\n\r\n{",
+    );
+    if written.and_then(|_| api::state(&mut text)).and_then(|_| write!(text, ",\"from\":{},\"log\":\"", at)).is_err() {
+        return send(socket, b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+    }
+    send(socket, text.bytes()).await?;
+    while at < end {
+        let (raw, escaped) = chunk.split_at_mut(RAW);
+        let n = console::read(at, &mut raw[..RAW.min((end - at) as usize)]);
+        if n == 0 {
+            // Overwritten meanwhile: stop here, `next` says where.
+            break;
+        }
+        let m = escape(&raw[..n], escaped);
+        send(socket, &escaped[..m]).await?;
+        at += n as u64;
+    }
+    let mut tail = [0u8; 40];
+    let mut text = Text::new(&mut tail);
+    let _ = write!(text, "\",\"next\":{}}}", at);
+    send(socket, text.bytes()).await
+}
+
+/// Writes `raw` into `out` as the inside of a JSON string; returns how many
+/// bytes that took (at most 6 per byte).
+fn escape(raw: &[u8], out: &mut [u8]) -> usize {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut n = 0;
+    for &b in raw {
+        let unicode = [b'\\', b'u', b'0', b'0', HEX[(b >> 4) as usize], HEX[(b & 15) as usize]];
+        let e: &[u8] = match b {
+            b'"' => b"\\\"",
+            b'\\' => b"\\\\",
+            b'\n' => b"\\n",
+            b'\r' => b"\\r",
+            b'\t' => b"\\t",
+            0..0x20 | 0x7f => &unicode,
+            _ => core::slice::from_ref(&b),
+        };
+        out[n..n + e.len()].copy_from_slice(e);
+        n += e.len();
+    }
+    n
 }
 
 async fn send(socket: &mut TcpSocket<'_>, mut bytes: &[u8]) -> Result<(), embassy_net::tcp::Error> {
@@ -125,11 +158,6 @@ async fn send(socket: &mut TcpSocket<'_>, mut bytes: &[u8]) -> Result<(), embass
         bytes = &bytes[n..];
     }
     Ok(())
-}
-
-async fn page(socket: &mut TcpSocket<'_>, html: &str) -> Result<(), embassy_net::tcp::Error> {
-    send(socket, b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n").await?;
-    send(socket, html.as_bytes()).await
 }
 
 /// Answers with the JSON `write` puts into `buf`.

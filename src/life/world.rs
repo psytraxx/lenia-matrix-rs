@@ -48,8 +48,6 @@ pub enum End {
     Still,
     /// Hit `SCENE_STEPS`.
     Done,
-    /// Ended from outside ([`World::skip`]).
-    Skipped,
 }
 
 pub struct World {
@@ -68,8 +66,6 @@ pub struct World {
     pub last_end: Option<(End, u32)>,
     /// Pin to one species; `None` cycles through all (host tools).
     pub pinned: Option<usize>,
-    /// End the scene at the next step.
-    skip: bool,
 }
 
 impl World {
@@ -83,7 +79,6 @@ impl World {
         reference: [0; Q * Q],
         last_end: None,
         pinned: None,
-        skip: false,
     };
 
     /// Starts the first scene. Separate from construction so the world can
@@ -92,12 +87,6 @@ impl World {
         self.rng = Rng::new(seed);
         let first = self.pinned.unwrap_or(self.rng.range(0, SPECIES.len() as i32) as usize);
         self.begin(first, 0.0);
-    }
-
-    /// Ends the scene at the next step: the next species comes in as if
-    /// this one had settled.
-    pub fn skip(&mut self) {
-        self.skip = true;
     }
 
     pub fn species(&self) -> usize {
@@ -227,8 +216,6 @@ impl World {
             End::Dead
         } else if mass > BOOM_DENSITY * CELLS {
             End::Boom
-        } else if core::mem::take(&mut self.skip) {
-            End::Skipped
         } else if self.waiting > 0 || (self.age.is_multiple_of(CHECK_STEPS) && self.settled(mass)) {
             // Settled: with audio, switch on the next beat (or give up
             // waiting).

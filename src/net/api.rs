@@ -1,5 +1,5 @@
 //! The control API behind the page: what can be chosen (`/options`), what
-//! is pinned and on now (`/state`), and changing it (`/set?key=value&…`).
+//! is pinned and on now (the state), and changing it (`/set?key=value&…`).
 //! Values are strings: an index into `COMBOS`, `PALETTES` or `SYMBOLS`,
 //! `auto`, `on`/`off` (sparkle) or `none` (symbol). Answers are JSON,
 //! written in place.
@@ -18,7 +18,7 @@ pub(super) fn options(out: &mut impl Write) -> fmt::Result {
     for (i, combo) in COMBOS.iter().enumerate() {
         out.write_str(if i > 0 { ",\"" } else { "\"" })?;
         if combo.is_empty() {
-            out.write_str("Plain")?;
+            out.write_str("Off")?;
         }
         for (j, e) in combo.iter().enumerate() {
             write!(out, "{}{:?}", if j > 0 { " + " } else { "" }, e)?;
@@ -36,8 +36,8 @@ pub(super) fn options(out: &mut impl Write) -> fmt::Result {
     out.write_str("]}")
 }
 
-/// Each group's pin (`auto` when unpinned) and what is on now, and the
-/// brightness.
+/// Each group's pin (`auto` when unpinned) and what is on now, as the
+/// fields of a JSON object (no braces: the caller may add more).
 pub(super) fn state(out: &mut impl Write) -> fmt::Result {
     let c = control::controls();
     let look = control::look();
@@ -46,22 +46,19 @@ pub(super) fn state(out: &mut impl Write) -> fmt::Result {
     let sparkle = look.map(|l| on_off(l.sparkle));
     let symbol = look.map(|l| l.symbol.and_then(|s| SYMBOLS.iter().position(|(n, _)| *n == s)));
 
-    out.write_str("{\"effects\":")?;
+    out.write_str("\"effects\":")?;
     group(out, Index(c.combo), combo.map(|i| Index(Some(i))))?;
     out.write_str(",\"palette\":")?;
     group(out, Index(c.palette), palette.map(|i| Index(Some(i))))?;
     out.write_str(",\"sparkle\":")?;
     group(out, c.sparkle.map_or("auto", on_off), sparkle)?;
     out.write_str(",\"symbol\":")?;
-    group(out, c.symbol.map_or(Glyph::Auto, Glyph::from), symbol.map(Glyph::from))?;
-    write!(out, ",\"brightness\":{}}}", control::brightness())
+    group(out, c.symbol.map_or(Glyph::Auto, Glyph::from), symbol.map(Glyph::from))
 }
 
 /// Applies every `key=value` in `query`, or none if any is wrong.
 pub(super) fn set(query: &str) -> Option<()> {
     let mut c = control::controls();
-    let mut brightness = None;
-    let mut next = false;
     for pair in query.split('&') {
         let (key, value) = pair.split_once('=')?;
         match key {
@@ -82,18 +79,10 @@ pub(super) fn set(query: &str) -> Option<()> {
                     _ => Some(Some(index(value, SYMBOLS.len())?)),
                 }
             }
-            "brightness" => brightness = Some(value.parse::<u8>().ok()?),
-            "next" => next = true,
             _ => return None,
         }
     }
     control::set_controls(c);
-    if let Some(b) = brightness {
-        control::set_brightness(b);
-    }
-    if next {
-        control::skip();
-    }
     println!("control: {}", query);
     Some(())
 }
