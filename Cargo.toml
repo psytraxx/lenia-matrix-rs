@@ -23,6 +23,8 @@ esp-radio = { version = "=1.0.0-beta.1", features = [
     "wifi",
 ] }
 embassy-net = { version = "0.9.1", features = ["dhcpv4", "log", "multicast", "udp"] }
+# DHCP packets and leases for the access point; its own I/O layer isn't used.
+edge-dhcp = { version = "0.8.1", default-features = false }
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32s3"] }
 esp-backtrace = { version = "0.20.0", features = [
     "esp32s3",
