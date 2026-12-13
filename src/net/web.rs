@@ -3,9 +3,12 @@
 //! listens to `/events` (server-sent events): `state` whenever the controls'
 //! state changes, and `log` with new console output (`from`, the offset it
 //! starts at, `log` the text; the event id is the offset after it, which
-//! the browser sends back as `Last-Event-ID` when it reconnects).
+//! the browser sends back as `Last-Event-ID` when it reconnects). On the
+//! access point anything else is redirected to the page: that is how a
+//! phone's connectivity check finds the captive portal ([`super::dns`]).
 
 use core::fmt::Write;
+use core::net::Ipv4Addr;
 
 use embassy_net::Stack;
 use embassy_net::tcp::TcpSocket;
@@ -37,8 +40,10 @@ const KEEPALIVE: Duration = Duration::from_secs(15);
 const PAGE: &str = include_str!("pages/index.html");
 
 /// Answers one connection at a time; [`SOCKETS`] of these run per network.
+/// `portal`: the address everything unknown is redirected to (on the
+/// access point).
 #[embassy_executor::task(pool_size = 2 * SOCKETS)]
-pub(super) async fn web_task(stack: Stack<'static>) {
+pub(super) async fn web_task(stack: Stack<'static>, portal: Option<Ipv4Addr>) {
     let mut rx = [0u8; 1024];
     let mut tx = [0u8; 1024];
     let mut request = [0u8; 768];
@@ -47,7 +52,7 @@ pub(super) async fn web_task(stack: Stack<'static>) {
         let mut socket = TcpSocket::new(stack, &mut rx, &mut tx);
         socket.set_timeout(Some(TIMEOUT));
         if socket.accept(PORT).await.is_ok() {
-            let _ = answer(&mut socket, &mut request, &mut chunk).await;
+            let _ = answer(&mut socket, &mut request, &mut chunk, portal).await;
             // Close our side and wait for the client to close its own (it
             // does once it has the answer): the socket is free again at
             // once, without cutting the answer short.
@@ -63,6 +68,7 @@ async fn answer(
     socket: &mut TcpSocket<'_>,
     request: &mut [u8],
     chunk: &mut [u8],
+    portal: Option<Ipv4Addr>,
 ) -> Result<(), embassy_net::tcp::Error> {
     // The request line and headers; a body isn't used.
     let mut len = 0;
@@ -99,6 +105,15 @@ async fn answer(
             })
             .await
         }
+    } else if let Some(address) = portal {
+        let mut head = [0u8; 128];
+        let mut text = Text::new(&mut head);
+        let _ = write!(
+            text,
+            "HTTP/1.1 302 Found\r\nLocation: http://{}/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            address
+        );
+        send(socket, text.bytes()).await
     } else {
         send(socket, b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
     }
@@ -230,11 +245,11 @@ pub(super) struct Text<'a> {
 }
 
 impl<'a> Text<'a> {
-    fn new(buf: &'a mut [u8]) -> Self {
+    pub(super) fn new(buf: &'a mut [u8]) -> Self {
         Self { buf, len: 0 }
     }
 
-    fn bytes(&self) -> &[u8] {
+    pub(super) fn bytes(&self) -> &[u8] {
         &self.buf[..self.len]
     }
 }
