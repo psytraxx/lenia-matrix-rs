@@ -1,7 +1,9 @@
 //! The control API behind the page: what can be chosen (`/options`), what
 //! is pinned and on now (the state), and changing it (`/set?key=value&…`).
 //! Values are strings: an index into `COMBOS`, `PALETTES` or `SYMBOLS`,
-//! `auto`, `on`/`off` (sparkle) or `none` (symbol). Answers are JSON,
+//! `auto`, `on`/`off` (sparkle, audio) or `none` (symbol). Audio has no
+//! `auto`: on, the show reacts to audio whenever it comes in; `now` says
+//! whether it does. Answers are JSON,
 //! written in place.
 
 use core::fmt::{self, Write};
@@ -53,12 +55,16 @@ pub(super) fn state(out: &mut impl Write) -> fmt::Result {
     out.write_str(",\"sparkle\":")?;
     group(out, c.sparkle.map_or("auto", on_off), sparkle)?;
     out.write_str(",\"symbol\":")?;
-    group(out, c.symbol.map_or(Glyph::Auto, Glyph::from), symbol.map(Glyph::from))
+    group(out, c.symbol.map_or(Glyph::Auto, Glyph::from), symbol.map(Glyph::from))?;
+    out.write_str(",\"audio\":")?;
+    let live = super::live(embassy_time::Instant::now().as_millis()).is_some();
+    group(out, on_off(control::audio()), Some(on_off(live && control::audio())))
 }
 
 /// Applies every `key=value` in `query`, or none if any is wrong.
 pub(super) fn set(query: &str) -> Option<()> {
     let mut c = control::controls();
+    let mut audio = None;
     for pair in query.split('&') {
         let (key, value) = pair.split_once('=')?;
         match key {
@@ -79,10 +85,20 @@ pub(super) fn set(query: &str) -> Option<()> {
                     _ => Some(Some(index(value, SYMBOLS.len())?)),
                 }
             }
+            "audio" => {
+                audio = Some(match value {
+                    "on" => true,
+                    "off" => false,
+                    _ => return None,
+                })
+            }
             _ => return None,
         }
     }
     control::set_controls(c);
+    if let Some(on) = audio {
+        control::set_audio(on);
+    }
     println!("control: {}", query);
     Some(())
 }
