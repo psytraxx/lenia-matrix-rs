@@ -25,7 +25,9 @@ pre{flex:1;min-height:180px;overflow:auto;margin:6px 0 0;padding:8px;background:
 <h2>Console <span class="hint">(newest first)</span></h2>
 <pre id="log"></pre>
 <script>
-const GROUPS = [['effects', 'Effects'], ['palette', 'Palette'], ['sparkle', 'Sparkle'], ['symbol', 'Symbol']];
+const GROUPS = [['effects', 'Effects'], ['palette', 'Palette'], ['sparkle', 'Sparkle'], ['symbol', 'Symbol'], ['audio', 'Audio']];
+// Groups that are on or off by your choice alone: no Auto.
+const NO_AUTO = ['audio'];
 const groups = document.getElementById('groups'), log = document.getElementById('log');
 const off = document.getElementById('off');
 let state = null, from = 0;
@@ -35,6 +37,7 @@ function build(options) {
     effects: options.effects.map((n, i) => [String(i), n]),
     palette: options.palettes.map((n, i) => [String(i), n]),
     sparkle: [['on', 'On'], ['off', 'Off']],
+    audio: [['on', 'On'], ['off', 'Off']],
     symbol: [['none', 'None']].concat(options.symbols.map((n, i) => [String(i), n])),
   };
   for (const [key, title] of GROUPS) {
@@ -42,7 +45,8 @@ function build(options) {
     h.textContent = title;
     const row = document.createElement('div');
     row.className = 'chips';
-    for (const [value, name] of [['auto', 'Auto']].concat(all[key])) {
+    const auto = NO_AUTO.includes(key) ? [] : [['auto', 'Auto']];
+    for (const [value, name] of auto.concat(all[key])) {
       const b = document.createElement('button');
       b.textContent = name;
       b.dataset.key = key;

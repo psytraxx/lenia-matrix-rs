@@ -41,9 +41,19 @@ static AUDIO: Mutex<CriticalSectionRawMutex, Cell<Audio>> = Mutex::new(Cell::new
 pub(crate) struct NetAudio;
 
 impl AudioIn for NetAudio {
+    /// None while the web page has audio switched off: both cores then run
+    /// as in silence.
     fn audio(&self, now_ms: u64) -> Option<Audio> {
-        AUDIO.lock(|a| a.get()).live(now_ms).copied()
+        if !crate::control::audio() {
+            return None;
+        }
+        live(now_ms)
     }
+}
+
+/// The audio coming in now, switched off or not.
+fn live(now_ms: u64) -> Option<Audio> {
+    AUDIO.lock(|a| a.get()).live(now_ms).copied()
 }
 
 /// The board's name: `lenia.local`, and to the router's DHCP server.
