@@ -18,7 +18,7 @@ pub(super) fn options(out: &mut impl Write) -> fmt::Result {
     for (i, combo) in COMBOS.iter().enumerate() {
         out.write_str(if i > 0 { ",\"" } else { "\"" })?;
         if combo.is_empty() {
-            out.write_str("Off")?;
+            out.write_str("None")?;
         }
         for (j, e) in combo.iter().enumerate() {
             write!(out, "{}{:?}", if j > 0 { " + " } else { "" }, e)?;
