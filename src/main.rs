@@ -143,7 +143,7 @@ async fn main(spawner: Spawner) {
     console::init();
     // For the WiFi stack (as in mario-clock-rs), in the memory the ROM
     // bootloader frees.
-    esp_alloc::heap_allocator!(#[unsafe(link_section = ".dram2_uninit")] size: 73744);
+    esp_alloc::heap_allocator!(#[unsafe(link_section = ".dram2_uninit")] size: 65552);
 
     // esp-hal defaults the S3 to 80 MHz; the simulation and renderer need
     // all 240.
@@ -152,7 +152,7 @@ async fn main(spawner: Spawner) {
     let software_interrupt = peripherals.FROM_CPU_INTR2;
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
-    esp_rtos::start(timg0.timer0, peripherals.FROM_CPU_INTR0);
+    esp_rtos::start(timg0.timer0);
 
     println!(
         "display: {}x{} planes={} pclk={}MHz refresh={}Hz",
@@ -223,7 +223,6 @@ async fn main(spawner: Spawner) {
     let app_core_stack = mk_static!(Stack<DISPLAY_STACK_SIZE>, Stack::new());
     esp_rtos::start_second_core(
         peripherals.CPU_CTRL,
-        peripherals.FROM_CPU_INTR1,
         app_core_stack,
         cpu1_fnctn,
     );

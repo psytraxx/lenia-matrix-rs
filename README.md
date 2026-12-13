@@ -53,6 +53,12 @@ The masks in `src/life/symbols.rs` are generated (`python3 tools/symbols/gen_sym
 
 ## Build and flash
 
+Needs Xtensa Rust 1.100 under the name `rust-toolchain.toml` gives it, next to any other `esp` toolchain:
+
+    espup install -a esp-1.100 -v 1.100.0.0 -t esp32s3
+
+Then:
+
     . ~/export-esp.sh
     cargo run --release
 

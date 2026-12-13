@@ -10,8 +10,8 @@ publish = false
 [dependencies]
 embedded-graphics = "0.8.2"
 libm = "0.2.16"
-gif = "0.13"
-png = "0.17"
+gif = "0.14"
+png = "0.18"
 
 [profile.release]
 debug = true

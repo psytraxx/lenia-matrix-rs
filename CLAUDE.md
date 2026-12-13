@@ -18,7 +18,7 @@ Lenia (continuous cellular automaton, Bert Chan 2019) on an ESP32-S3 + 64×64 HU
 - `tools/desktop/`: Linux app, host crate like the preview. Adapters `Soundcard` (cpal capture + DSP from `../wled-audio-server-rs`, fed through the same AudioSync packet parser; default input = default sink's monitor via `PULSE_SOURCE`) and `Leds` (the `Canvas`: LED dots, gamma 1.0 / 8 bits), shown by a `Sink`: `Screen` (minifb window) or `Video` (`-- record [secs] [out.mp4]`: real-time 60 fps frames into ffmpeg plus the monitor's audio, muxed). Binary in `target/x86_64-unknown-linux-gnu/release/`.
 - `tools/preview/`: host crate that `#[path]`-includes `src/life`: `cargo run --release` (GIF + stills), `-- gif <code>`, `-- species` (how each species' scenes end), `-- gallery`, `-- frames`, `-- bench`, `-- combos` / `-- palettes` / `-- symbols` (README clips in `docs/media/`, one per `COMBOS` / `PALETTES` / `SYMBOLS` entry, synthetic 128 BPM `Beat` audio, monitor profile). Also runs the `#[cfg(test)]` tests.
 
-Build: `. ~/export-esp.sh && cargo build --release`; clippy with `-D warnings` runs in CI. Test/preview: `cd tools/preview && cargo test --release && cargo run --release`.
+Build: `. ~/export-esp.sh && cargo build --release` (toolchain `esp-1.100` from `rust-toolchain.toml`, CI installs the same; Xtensa Rust ≥ 1.99 hung xtensa-lx-rt 0.23 at boot, so flash-test any toolchain or esp-crate bump before merging); clippy with `-D warnings` runs in CI. Test/preview: `cd tools/preview && cargo test --release && cargo run --release`.
 
 Display lessons (from xmas-matrix-rs): dim via the framebuffer OE window (`set_brightness`), never by scaling colours; `reverse-row-order` avoids a mid-panel ghost line; 6 planes @ 20 MHz is proven on this panel.
 
