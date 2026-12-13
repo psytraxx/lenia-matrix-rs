@@ -63,12 +63,12 @@ function render() {
   }
 }
 
-function append(data) {
+function append(data, next) {
   let text = '';
   if (from && data.from > from) text += '--- skipped ---\n';
   if (data.from < from) text += '--- board restarted ---\n';
   text += data.log;
-  from = data.next;
+  from = next;
   if (!text) return;
   // Newest first, right under the controls.
   const lines = text.split('\n');
@@ -84,23 +84,23 @@ async function set(query) {
   } catch (e) {}
 }
 
-async function poll() {
-  try {
-    const data = await (await fetch('/state?from=' + from)).json();
+// The board pushes the state when it changes and new console output; the
+// browser reconnects by itself, resuming the console where it stopped.
+function listen() {
+  const events = new EventSource('/events');
+  events.addEventListener('state', (e) => {
+    state = JSON.parse(e.data);
     off.style.display = 'none';
-    state = data;
     render();
-    append(data);
-  } catch (e) {
-    off.style.display = 'inline';
-  }
-  setTimeout(poll, 1000);
+  });
+  events.addEventListener('log', (e) => append(JSON.parse(e.data), Number(e.lastEventId)));
+  events.onerror = () => (off.style.display = 'inline');
 }
 
 async function start() {
   try {
     build(await (await fetch('/options')).json());
-    poll();
+    listen();
   } catch (e) {
     off.style.display = 'inline';
     setTimeout(start, 2000);
