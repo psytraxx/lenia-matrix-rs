@@ -8,7 +8,7 @@ use esp_hal::{
     system::Cpu,
 };
 use esp_hub75::{Hub75, Hub75Config, Hub75Pins16};
-use esp_println::println;
+use crate::console::println;
 
 use crate::{FBType, FrameBufferExchange, REFRESH_RATE};
 

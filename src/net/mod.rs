@@ -1,9 +1,13 @@
-//! Audio adapter: WiFi and an AudioSync receiver. With a known network in
+//! Audio adapter and network: WiFi and an AudioSync receiver. With a known network in
 //! range the board joins it (station, DHCP); without one it opens its own
 //! open access point [`AP_SSID`] at [`AP_ADDRESS`], with a DHCP server, so a
 //! phone or laptop can join and stream to it. Packets from either side land
-//! in [`AUDIO`], which both cores read through [`NetAudio`]. WiFi setup
-//! follows `mario-clock-rs`.
+//! in [`AUDIO`], which both cores read through [`NetAudio`]. On both
+//! networks the board is also `lenia.local` ([`mdns`]) and serves its console
+//! on port 80 ([`web`]). WiFi setup follows `mario-clock-rs`.
+
+mod mdns;
+mod web;
 
 use core::cell::Cell;
 use core::net::Ipv4Addr;
@@ -18,7 +22,7 @@ use embassy_net::{
 use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use esp_hal::peripherals::WIFI;
-use esp_println::println;
+use crate::console::println;
 use esp_radio::wifi::{
     self, AuthenticationMethodConfig, ControllerConfig, Interface, WifiController,
     ap::{AccessPointConfig, EventInfo},
@@ -41,8 +45,10 @@ impl AudioIn for NetAudio {
     }
 }
 
+/// The board's name: `lenia.local`, and to the router's DHCP server.
+const HOSTNAME: &str = "lenia";
 /// The board's own network, open (no password), when no known one is there.
-const AP_SSID: &str = "lenia";
+const AP_SSID: &str = HOSTNAME;
 const AP_ADDRESS: Ipv4Addr = Ipv4Addr::new(192, 168, 4, 1);
 
 /// Delay before retrying a failed association attempt.
@@ -55,7 +61,10 @@ const CONNECT_TRIES: u32 = 3;
 /// known network again.
 const AP_IDLE: Duration = Duration::from_secs(120);
 
-/// Starts WiFi and the audio receiver in the background. Without credentials
+/// Sockets per network: DHCP, audio, mDNS and the web server's.
+const SOCKETS: usize = 3 + web::SOCKETS;
+
+/// Starts WiFi, the audio receiver, mDNS and the web server in the background. Without credentials
 /// (`wifi.env` at build time) the board only ever runs its access point.
 pub(crate) fn start(wifi: WIFI<'static>, seed: u64, spawner: Spawner) {
     let station = match (option_env!("WIFI_SSID"), option_env!("WIFI_PSK")) {
@@ -77,14 +86,16 @@ pub(crate) fn start(wifi: WIFI<'static>, seed: u64, spawner: Spawner) {
         }
     };
 
-    static STATION: StaticCell<StackResources<3>> = StaticCell::new();
+    let mut dhcp = DhcpConfig::default();
+    dhcp.hostname = Some(HOSTNAME.try_into().expect("valid HOSTNAME"));
+    static STATION: StaticCell<StackResources<SOCKETS>> = StaticCell::new();
     let (station_stack, station_runner) = embassy_net::new(
         Interface::station(),
-        Config::dhcpv4(DhcpConfig::default()),
+        Config::dhcpv4(dhcp),
         STATION.init(StackResources::new()),
         seed,
     );
-    static ACCESS_POINT: StaticCell<StackResources<3>> = StaticCell::new();
+    static ACCESS_POINT: StaticCell<StackResources<SOCKETS>> = StaticCell::new();
     let (ap_stack, ap_runner) = embassy_net::new(
         Interface::access_point(),
         Config::ipv4_static(StaticConfigV4 {
@@ -101,6 +112,12 @@ pub(crate) fn start(wifi: WIFI<'static>, seed: u64, spawner: Spawner) {
     spawner.spawn(audio_task(station_stack).unwrap());
     spawner.spawn(audio_task(ap_stack).unwrap());
     spawner.spawn(dhcp_task(ap_stack).unwrap());
+    for stack in [station_stack, ap_stack] {
+        spawner.spawn(mdns::mdns_task(stack).unwrap());
+        for _ in 0..web::SOCKETS {
+            spawner.spawn(web::web_task(stack).unwrap());
+        }
+    }
 }
 
 #[embassy_executor::task(pool_size = 2)]

@@ -20,15 +20,17 @@ use esp_hal::{
     gpio::Pin, interrupt::Priority, rng::Rng, system::Cpu, time::Rate, timer::timg::TimerGroup,
 };
 use esp_hub75::framebuffer::{bitplane::plain::frame::DmaFrameBuffer, compute_rows};
-use esp_println::{logger::init_logger_from_env, println};
 use esp_rtos::embassy::InterruptExecutor;
 use static_cell::ConstStaticCell;
+
+use console::println;
 
 use life::ports::AudioIn;
 use life::render::Snapshot;
 use life::world::World;
 use net::NetAudio;
 
+mod console;
 mod display;
 mod life;
 mod net;
@@ -137,7 +139,7 @@ async fn sim_task(
 
 #[esp_rtos::main]
 async fn main(spawner: Spawner) {
-    init_logger_from_env();
+    console::init();
     // For the WiFi stack (as in mario-clock-rs), in the memory the ROM
     // bootloader frees.
     esp_alloc::heap_allocator!(#[unsafe(link_section = ".dram2_uninit")] size: 73744);
@@ -170,8 +172,9 @@ async fn main(spawner: Spawner) {
 
     static TX: FrameBufferExchange = FrameBufferExchange::new();
     static RX: FrameBufferExchange = FrameBufferExchange::new();
-    let fb0 = mk_static!(FBType, FBType::new());
-    let fb1 = mk_static!(FBType, FBType::new());
+    static FB0: ConstStaticCell<FBType> = ConstStaticCell::new(FBType::new());
+    static FB1: ConstStaticCell<FBType> = ConstStaticCell::new(FBType::new());
+    let (fb0, fb1) = (FB0.take(), FB1.take());
     // Drawing leaves the OE window in place, so setting it once is enough.
     fb0.set_brightness(BRIGHTNESS);
     fb1.set_brightness(BRIGHTNESS);
