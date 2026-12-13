@@ -37,13 +37,20 @@ def glyph(ch, font, box=54):
     return fit(img, box)
 
 
-def photo(file, centre=(0.5, 0.5)):
+def photo(file, centre=(0.5, 0.5), whole=None):
     """A photo as a mask: the largest square around `centre` (fractions of
     the width and height) in grey, contrast stretched (2nd to 98th
     percentile), inverted when its edges are light (so the subject glows,
-    not the background), filling the panel."""
+    not the background). It fills the panel; with `whole` set, the whole
+    photo is instead fitted into that many pixels in the middle of a dark
+    surround (its margins padded white, so portrait photos aren't cut)."""
     img = Image.open(os.path.join(PHOTOS, file)).convert("L")
     w, h = img.size
+    if whole:
+        side = max(w, h)
+        canvas = Image.new("L", (side, side), 255)
+        canvas.paste(img, ((side - w) // 2, (side - h) // 2))
+        img, w, h = canvas, side, side
     s = min(w, h)
     x = min(max(int(centre[0] * w - s / 2), 0), w - s)
     y = min(max(int(centre[1] * h - s / 2), 0), h - s)
@@ -53,6 +60,11 @@ def photo(file, centre=(0.5, 0.5)):
     m = np.clip((m - lo) / max(hi - lo, 1e-3), 0, 1)
     if np.concatenate([m[0], m[-1], m[:, 0], m[:, -1]]).mean() > 0.5:
         m = 1 - m
+    if whole:
+        small = Image.fromarray(np.rint(m * 255).astype(np.uint8)).resize((whole, whole), Image.LANCZOS)
+        c = Image.new("L", (N, N), 0)
+        c.paste(small, ((N - whole) // 2, (N - whole) // 2))
+        m = np.asarray(c, dtype=np.float32) / 255
     return m
 
 
@@ -71,7 +83,7 @@ SYMBOLS = [
     ("Om", "the Devanagari om", soften(glyph("ॐ", "NotoSansDevanagari-Bold.ttf"))),
     ("Lotus", "a lotus flower (photo)", photo("lotus.jpg")),
     ("Eye", "a woman's eye (photo, CC BY-SA 3.0)", photo("eye.jpg")),
-    ("Hamsa", "a khamsa pendant (photo)", photo("hamsa.jpg")),
+    ("Hamsa", "a khamsa pendant (photo)", photo("hamsa.jpg", whole=68)),
     ("DragonFace", "a dragon's head statue (photo)", photo("dragonface.jpg")),
     ("Vortex", "the Whirlpool Galaxy (photo), its core centred", photo("vortex.jpg", centre=(0.386, 0.477))),
 ]
