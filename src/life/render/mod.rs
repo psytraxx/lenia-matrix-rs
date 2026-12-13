@@ -6,7 +6,8 @@
 //! 2. [`sparkle`], then the feedback [`trails`] (which keep what this
 //!    stage drew);
 //! 3. the spin blur ([`swish`]), then the palette ([`super::palette`]);
-//! 4. the red/cyan split ([`anaglyph`]), mirrored onto the canvas.
+//! 4. the red/cyan split ([`anaglyph`]), mirrored onto the canvas;
+//! 5. on the whole panel, the [`symbol`] glowing through.
 //!
 //! Each effect runs at the strength [`Mix`] gives (see [`super::effects`]).
 //! With live audio, loudness sets the brightness, bass tightens the rings
@@ -18,6 +19,7 @@ mod grid;
 mod sparkle;
 mod swirl;
 mod swish;
+mod symbol;
 mod trails;
 mod warp;
 
@@ -30,6 +32,7 @@ use colour::{hsv, HUE, HUE_PERIOD_MS, HUE_PER_CELL, HUE_PER_DENSITY, HUE_PER_GRO
 use grid::{fold, CENTRE};
 use sparkle::Sparkle;
 use swirl::Swirl;
+use symbol::Symbol;
 use trails::Trails;
 use warp::Warp;
 
@@ -198,11 +201,13 @@ impl Renderer {
             }
         }
         swish::pass(mix.swish, self.bass, echo, now_ms, &self.next, |i, px| self.shown[i] = mix.tint.apply(px));
+        let symbol = Symbol::new(mix.glyph, mix.symbol, echo, now_ms, hue0);
         anaglyph::pass(mix.anaglyph, self.bass, echo, now_ms, &self.shown, |x, y, left, right| {
             // One colour per half, four mirrored pixels (each dithered at
             // its own position).
             let (mx, my) = (N - 1 - x, N - 1 - y);
             for (px_x, px_y, px) in [(x, y, left), (mx, y, right), (x, my, left), (mx, my, right)] {
+                let px = symbol.apply(px_x, px_y, px);
                 canvas.set(px_x as i32, px_y as i32, self.out.map(px_x, px_y, px));
             }
         });

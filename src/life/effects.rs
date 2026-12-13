@@ -6,6 +6,7 @@
 //! cutting.
 
 use super::palette::{PALETTES, Palette, Tint};
+use super::symbols::SYMBOLS;
 use super::util::Rng;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,13 +40,16 @@ pub const COMBOS: &[&[Effect]] = &[
     &[Effect::Swish],
     &[Effect::Anaglyph],
     &[Effect::Swirl, Effect::Swish],
-    &[Effect::Warp, Effect::Anaglyph],
 ];
 /// How long a combination stays.
 pub const SWITCH_MS: u64 = 30_000;
 /// How often sparkle is switched on or off by a coin toss, on its own, over
 /// whatever effects and palette run.
 pub const SPARKLE_MS: u64 = 15_000;
+/// How often a symbol surfaces (a different one each time), and how long
+/// it holds before fading out again.
+pub const SYMBOL_EVERY_MS: u64 = 30_000;
+pub const SYMBOL_HOLD_MS: u64 = 6_000;
 /// How long a palette stays (out of step with the effects, so the two
 /// layers recombine).
 pub const PALETTE_MS: u64 = 20_000;
@@ -53,8 +57,8 @@ pub const PALETTE_MS: u64 = 20_000;
 /// fade into the next.
 const FADE_MS: f32 = 2000.0;
 
-/// Effect strengths, 0 (off) to 1, and the palette, as the renderer takes
-/// them.
+/// Effect strengths, 0 (off) to 1, the palette and the symbol, as the
+/// renderer takes them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Mix {
     pub swirl: f32,
@@ -64,6 +68,9 @@ pub struct Mix {
     pub anaglyph: f32,
     pub sparkle: f32,
     pub tint: Tint,
+    /// The symbol's strength, and which of `SYMBOLS` it is.
+    pub symbol: f32,
+    pub glyph: usize,
 }
 
 /// What the director has picked.
@@ -72,6 +79,8 @@ pub struct Look {
     pub effects: &'static [Effect],
     pub palette: Palette,
     pub sparkle: bool,
+    /// The symbol showing, by name.
+    pub symbol: Option<&'static str>,
 }
 
 impl Mix {
@@ -88,7 +97,8 @@ impl Mix {
 
 /// Picks a random combination every `SWITCH_MS` and a random palette every
 /// `PALETTE_MS` (never the same twice in a row), tosses sparkle on or off
-/// every `SPARKLE_MS`, and fades toward them.
+/// every `SPARKLE_MS`, raises a symbol every `SYMBOL_EVERY_MS` for
+/// `SYMBOL_HOLD_MS`, and fades toward them.
 pub struct Director {
     rng: Rng,
     combo: usize,
@@ -100,6 +110,8 @@ pub struct Director {
     palette_since_ms: u64,
     sparkle: bool,
     sparkle_next_ms: u64,
+    symbol: bool,
+    symbol_next_ms: u64,
 }
 
 impl Director {
@@ -120,6 +132,8 @@ impl Director {
             palette_since_ms: 0,
             sparkle,
             sparkle_next_ms: 0,
+            symbol: false,
+            symbol_next_ms: 0,
         }
     }
 
@@ -130,7 +144,12 @@ impl Director {
 
     /// The current effects and palette.
     pub fn look(&self) -> Look {
-        Look { effects: self.combo(), palette: PALETTES[self.palette], sparkle: self.sparkle }
+        Look {
+            effects: self.combo(),
+            palette: PALETTES[self.palette],
+            sparkle: self.sparkle,
+            symbol: self.symbol.then(|| SYMBOLS[self.mix.glyph].0),
+        }
     }
 
     /// Advances to `now_ms`; returns the strengths to render with.
@@ -145,9 +164,8 @@ impl Director {
         let step = now_ms.saturating_sub(self.last_ms).min(100) as f32 / FADE_MS;
         self.last_ms = now_ms;
         for e in EFFECTS {
-            let target = if self.combo().contains(&e) { 1.0 } else { 0.0 };
-            let s = self.mix.get_mut(e);
-            *s = if *s < target { (*s + step).min(target) } else { (*s - step).max(target) };
+            let on = self.combo().contains(&e);
+            fade(self.mix.get_mut(e), on, step);
         }
         if self.sparkle_next_ms == 0 {
             self.sparkle_next_ms = now_ms + SPARKLE_MS;
@@ -155,9 +173,19 @@ impl Director {
             self.sparkle = self.rng.next_u32() & 1 == 1;
             self.sparkle_next_ms = now_ms + SPARKLE_MS;
         }
-        let target = if self.sparkle { 1.0 } else { 0.0 };
-        let s = &mut self.mix.sparkle;
-        *s = if *s < target { (*s + step).min(target) } else { (*s - step).max(target) };
+        fade(&mut self.mix.sparkle, self.sparkle, step);
+        if self.symbol_next_ms == 0 {
+            self.symbol_next_ms = now_ms + SYMBOL_EVERY_MS;
+        } else if now_ms >= self.symbol_next_ms {
+            // Long faded out by now, so the glyph changes unseen.
+            let k = self.rng.range(1, SYMBOLS.len() as i32) as usize;
+            self.mix.glyph = (self.mix.glyph + k) % SYMBOLS.len();
+            self.symbol = true;
+            self.symbol_next_ms = now_ms + SYMBOL_EVERY_MS;
+        } else if self.symbol && now_ms + SYMBOL_EVERY_MS >= self.symbol_next_ms + SYMBOL_HOLD_MS {
+            self.symbol = false;
+        }
+        fade(&mut self.mix.symbol, self.symbol, step);
         if self.palette_next_ms == 0 {
             self.palette_next_ms = now_ms + PALETTE_MS;
         } else if now_ms >= self.palette_next_ms {
@@ -174,6 +202,11 @@ impl Director {
         }
         self.mix
     }
+}
+
+/// Moves strength `s` by `step` toward 1 (`on`) or 0.
+fn fade(s: &mut f32, on: bool, step: f32) {
+    *s = if on { (*s + step).min(1.0) } else { (*s - step).max(0.0) };
 }
 
 #[cfg(test)]
@@ -221,6 +254,26 @@ mod tests {
             off |= m.sparkle == 0.0;
         }
         assert!(on && off);
+    }
+
+    #[test]
+    fn symbols_surface_and_change() {
+        let mut d = Director::new(5);
+        let (mut shown, mut glyphs) = (0u64, Vec::new());
+        for t in (20..=SYMBOL_EVERY_MS * 5).step_by(20) {
+            let m = d.update(t);
+            assert!((0.0..=1.0).contains(&m.symbol));
+            if m.symbol == 1.0 {
+                shown += 20;
+                if glyphs.last() != Some(&m.glyph) {
+                    glyphs.push(m.glyph);
+                }
+            }
+        }
+        // Four full holds (the fifth starts at the very end), each a new symbol.
+        assert_eq!(glyphs.len(), 4);
+        assert!(glyphs.windows(2).all(|w| w[0] != w[1]));
+        assert!(shown.abs_diff(4 * (SYMBOL_HOLD_MS - 2000)) <= 100, "{shown}");
     }
 
     #[test]

@@ -9,6 +9,7 @@
 //!     cargo run --release -- bench         # step time on this machine
 //!     cargo run --release -- combos        # ../../docs/media/<combo>.gif, 5 s each, 128 BPM
 //!     cargo run --release -- palettes      # ../../docs/media/palette-<name>.gif, likewise
+//!     cargo run --release -- symbols       # ../../docs/media/symbol-<name>.gif, likewise
 //!
 //! Frames show the panel's 6-bit dithered levels at full brightness (the
 //! device dims via the OE window), drawn as round LED dots.
@@ -30,6 +31,7 @@ use life::ports::{AudioIn, Canvas, Profile};
 use life::render::{Cues, Renderer, Snapshot};
 use life::show::Show;
 use life::species::SPECIES;
+use life::symbols::SYMBOLS;
 use life::world::{End, World};
 use life::{N, STEP_HZ};
 
@@ -259,6 +261,20 @@ fn combos() {
 
 /// One clip per palette: the same scene with the warp, so only the colours
 /// differ.
+/// One clip per symbol, at full strength over the plain picture.
+fn symbols() {
+    fs::create_dir_all(MEDIA).unwrap();
+    std::thread::scope(|s| {
+        for (i, (name, _)) in SYMBOLS.iter().enumerate() {
+            s.spawn(move || {
+                let mix = Mix { symbol: 1.0, glyph: i, ..Mix::default() };
+                let name = name.to_lowercase();
+                clip(&format!("{MEDIA}/symbol-{name}.gif"), i as u32 * 13 + 3, mix);
+            });
+        }
+    });
+}
+
 fn palettes() {
     fs::create_dir_all(MEDIA).unwrap();
     std::thread::scope(|s| {
@@ -290,6 +306,7 @@ fn main() {
         Some("bench") => bench(),
         Some("combos") => combos(),
         Some("palettes") => palettes(),
+        Some("symbols") => symbols(),
         Some("frames") => {
             // Frames every 0.5 s across the first scene changes.
             fs::create_dir_all("out/frames").unwrap();

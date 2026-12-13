@@ -24,6 +24,7 @@ pub mod ports;
 pub mod render;
 pub mod show;
 pub mod species;
+pub mod symbols;
 pub mod util;
 pub mod world;
 pub mod zoo;

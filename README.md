@@ -8,6 +8,7 @@
 - Effects (swirl, radial warp, feedback trails, swish spin blur, red/cyan anaglyph double vision) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
 - Sparkle: twinkling stars on the creatures, bursting on beats (comet streaks with trails), switched on or off at random every 15 s over whatever else runs.
 - Palettes (natural, binary, thermal, duotone, posterize, complement) colour the finished picture, a new one every 20 s, fading over 2 s.
+- Symbols (om, lotus, eye, hamsa, dragon head, galaxy vortex; some from photos) surface every 30 s for 6 s: inside the symbol the brightness flips, so it glows in a vivid colour opposite the scene's hue and the creatures cut through it.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
@@ -21,8 +22,8 @@ The director runs one of these combinations at a time (None is the plain picture
 | ![No effect](docs/media/none.gif) | ![Warp](docs/media/warp.gif) | ![Swirl](docs/media/swirl.gif) | ![Trails](docs/media/trails.gif) |
 | **Warp + Trails** | **Swirl + Warp** | **Swirl + Trails** | **Sparkle** |
 | ![Warp and trails](docs/media/warp-trails.gif) | ![Swirl and warp](docs/media/swirl-warp.gif) | ![Swirl and trails](docs/media/swirl-trails.gif) | ![Sparkle](docs/media/sparkle.gif) |
-| **Swish** | **Swirl + Swish** | **Anaglyph** | **Warp + Anaglyph** |
-| ![Swish](docs/media/swish.gif) | ![Swirl and swish](docs/media/swirl-swish.gif) | ![Anaglyph](docs/media/anaglyph.gif) | ![Warp and anaglyph](docs/media/warp-anaglyph.gif) |
+| **Swish** | **Swirl + Swish** | **Anaglyph** | |
+| ![Swish](docs/media/swish.gif) | ![Swirl and swish](docs/media/swirl-swish.gif) | ![Anaglyph](docs/media/anaglyph.gif) | |
 
 Swish smears the picture along circles about the centre into light streaks that swing like a pendulum and whoosh on the beat; anaglyph pulls red and cyan copies apart sideways, like 3D glasses, swinging slowly so they trade sides, further on bass and beats. Every effect moves on its own clock too, so all of them stay alive without music. Sparkle is not one of the combinations: it comes and goes on its own (a coin toss every 15 s), over any of them.
 
@@ -35,6 +36,18 @@ The last layer: the director picks a new one every 20 s, out of step with the ef
 | ![Natural](docs/media/palette-natural.gif) | ![Binary](docs/media/palette-binary.gif) | ![Thermal](docs/media/palette-thermal.gif) |
 | **Duotone** | **Posterize** | **Complement** |
 | ![Duotone](docs/media/palette-duotone.gif) | ![Posterize](docs/media/palette-posterize.gif) | ![Complement](docs/media/palette-complement.gif) |
+
+## Symbols
+
+A layer of its own, over everything else: every 30 s one surfaces (a different one each time), holds for 6 s and fades away. It isn't drawn on top: inside the symbol the brightness flips, up to 85 %, in one saturated colour opposite the scene's hue on the colour wheel (it drifts with the scene and jumps with it on the beat), so the symbol glows where the world is dark and the creatures cut dark holes through it. It breathes slowly and brightens on the beat. Each at full strength over the plain picture (`cargo run --release -- symbols`):
+
+| Om | Lotus | Eye | Hamsa |
+|:---:|:---:|:---:|:---:|
+| ![Om](docs/media/symbol-om.gif) | ![Lotus](docs/media/symbol-lotus.gif) | ![Eye](docs/media/symbol-eye.gif) | ![Hamsa](docs/media/symbol-hamsa.gif) |
+| **Dragon head** | **Vortex** | | |
+| ![Dragon head](docs/media/symbol-dragonface.gif) | ![Vortex](docs/media/symbol-vortex.gif) | | |
+
+The masks in `src/life/symbols.rs` are generated (`python3 tools/symbols/gen_symbols.py > src/life/symbols.rs`, needs Pillow, numpy and the Noto fonts): from fonts, or from photos in `tools/symbols/photos/` turned into soft greyscale masks.
 
 ## Build and flash
 
@@ -58,8 +71,17 @@ The same show in a window, reacting to the soundcard. Needs `../wled-audio-serve
     cargo run --release -- species   # how each species' scenes end
     cargo run --release -- combos    # the effect clips above
     cargo run --release -- palettes  # the palette clips above
+    cargo run --release -- symbols   # the symbol clips above
 
 ## Credits
 
 Creature patterns and parameters in `src/life/zoo.rs` come from Bert Chan's
 [Lenia](https://github.com/Chakazul/Lenia) catalogue, Copyright (c) 2018 Bert Chan, MIT License.
+
+The symbol masks in `src/life/symbols.rs` are drawn from the [Noto](https://notofonts.github.io/) fonts (the om, Noto Sans Devanagari: SIL Open Font License) or made from photos in `tools/symbols/photos/`, from Wikimedia Commons:
+
+- Eye: [A woman's eye](https://commons.wikimedia.org/wiki/File:A_woman%27s_eye.JPG) by Petar Milošević, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/): the eye mask in `src/life/symbols.rs`, made from it, is shared under the same licence
+- Lotus: [Lotus flower](https://commons.wikimedia.org/wiki/File:Lotus_flower_(978659).jpg) by Hong Zhang, CC0
+- Vortex: [Messier 51](https://commons.wikimedia.org/wiki/File:Messier51_sRGB.jpg) by NASA and ESA, public domain
+- Hamsa: [Khamsa pendant](https://commons.wikimedia.org/wiki/File:Khamsa_pendant.jpg) by Leandros, public domain
+- Dragon head: [Dragon Head from New Statue at Shaolin Temple](https://commons.wikimedia.org/wiki/File:Dragon_Head_from_New_Statue_at_Shaolin_Temple_(48840540187).jpg) by Gary Todd, public domain
