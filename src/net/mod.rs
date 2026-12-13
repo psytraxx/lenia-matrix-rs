@@ -4,13 +4,18 @@
 //! phone or laptop can join and stream to it. Packets from either side land
 //! in [`AUDIO`], which both cores read through [`NetAudio`]. On both
 //! networks the board is also `lenia.local` ([`mdns`]) and serves its controls
-//! and console on port 80 ([`web`]). WiFi setup follows `mario-clock-rs`.
+//! and console on port 80 ([`web`]). On the access point that page is a
+//! captive portal, the network's sign-in: [`dns`] answers every name with
+//! [`AP_ADDRESS`] and the web server redirects whatever else is asked for
+//! to the page. WiFi setup follows `mario-clock-rs`.
 
 mod api;
+mod dns;
 mod mdns;
 mod web;
 
 use core::cell::Cell;
+use core::fmt::Write;
 use core::net::Ipv4Addr;
 
 use embassy_executor::Spawner;
@@ -72,8 +77,8 @@ const CONNECT_TRIES: u32 = 3;
 /// known network again.
 const AP_IDLE: Duration = Duration::from_secs(120);
 
-/// Sockets per network: DHCP, audio, mDNS and the web server's.
-const SOCKETS: usize = 3 + web::SOCKETS;
+/// Sockets per network: DHCP, DNS, audio, mDNS and the web server's.
+const SOCKETS: usize = 4 + web::SOCKETS;
 
 /// Starts WiFi, the audio receiver, mDNS and the web server in the background. Without credentials
 /// (`wifi.env` at build time) the board only ever runs its access point.
@@ -123,10 +128,11 @@ pub(crate) fn start(wifi: WIFI<'static>, seed: u64, spawner: Spawner) {
     spawner.spawn(audio_task(station_stack).unwrap());
     spawner.spawn(audio_task(ap_stack).unwrap());
     spawner.spawn(dhcp_task(ap_stack).unwrap());
-    for stack in [station_stack, ap_stack] {
+    spawner.spawn(dns::dns_task(ap_stack, AP_ADDRESS).unwrap());
+    for (stack, portal) in [(station_stack, None), (ap_stack, Some(AP_ADDRESS))] {
         spawner.spawn(mdns::mdns_task(stack).unwrap());
         for _ in 0..web::SOCKETS {
-            spawner.spawn(web::web_task(stack).unwrap());
+            spawner.spawn(web::web_task(stack, portal).unwrap());
         }
     }
 }
@@ -212,7 +218,8 @@ async fn serve(controller: &mut WifiController<'static>, retry: bool) {
 }
 
 /// Hands addresses to whoever joins the access point: without one a phone
-/// drops the network again.
+/// drops the network again. With it go the board as DNS server and the
+/// page as the captive portal (RFC 8910), for clients that ask.
 #[embassy_executor::task]
 async fn dhcp_task(stack: Stack<'static>) {
     let mut rx_meta = [PacketMetadata::EMPTY; 2];
@@ -224,7 +231,13 @@ async fn dhcp_task(stack: Stack<'static>) {
 
     let mut server = Server::<_, 8>::new(|| Instant::now().as_secs(), AP_ADDRESS);
     let mut gateway = [AP_ADDRESS];
-    let options = ServerOptions::new(AP_ADDRESS, Some(&mut gateway));
+    let dns = [AP_ADDRESS];
+    let mut url = [0u8; 32];
+    let mut portal = web::Text::new(&mut url);
+    let _ = write!(portal, "http://{}/", AP_ADDRESS);
+    let mut options = ServerOptions::new(AP_ADDRESS, Some(&mut gateway));
+    options.dns = &dns;
+    options.captive_url = core::str::from_utf8(portal.bytes()).ok();
     let mut buf = [0u8; 576];
     let mut out = [0u8; 576];
     loop {
