@@ -15,14 +15,14 @@ button.now{border-color:var(--accent)}
 button.pin{background:var(--accent);border-color:var(--accent);color:#111;font-weight:600}
 .auto{color:var(--dim)}
 .auto.pin{color:#111}
-p.hint{color:var(--dim);font-size:13px;margin:4px 0 0}
+.hint{color:var(--dim);font-size:13px;margin:4px 0 0;text-transform:none;letter-spacing:0;font-weight:400}
 pre{flex:1;min-height:180px;overflow:auto;margin:6px 0 0;padding:8px;background:#0a0a0a;border:1px solid var(--line);border-radius:8px;color:#bbb;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}
 </style></head>
 <body>
 <header><h1>lenia</h1><span id="off">offline</span></header>
 <p class="hint">Auto lets the show choose; a choice holds until Auto again. The ring marks what's on now.</p>
 <div id="groups"></div>
-<h2>Console</h2>
+<h2>Console <span class="hint">(newest first)</span></h2>
 <pre id="log"></pre>
 <script>
 const GROUPS = [['effects', 'Effects'], ['palette', 'Palette'], ['sparkle', 'Sparkle'], ['symbol', 'Symbol']];
@@ -70,9 +70,10 @@ function append(data) {
   text += data.log;
   from = data.next;
   if (!text) return;
-  const bottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
-  log.textContent = (log.textContent + text).slice(-200000);
-  if (bottom) log.scrollTop = log.scrollHeight;
+  // Newest first, right under the controls.
+  const lines = text.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  log.textContent = (lines.reverse().join('\n') + '\n' + log.textContent).slice(0, 200000);
 }
 
 async function set(query) {
