@@ -3,9 +3,10 @@
 //! open access point [`AP_SSID`] at [`AP_ADDRESS`], with a DHCP server, so a
 //! phone or laptop can join and stream to it. Packets from either side land
 //! in [`AUDIO`], which both cores read through [`NetAudio`]. On both
-//! networks the board is also `lenia.local` ([`mdns`]) and serves its console
-//! on port 80 ([`web`]). WiFi setup follows `mario-clock-rs`.
+//! networks the board is also `lenia.local` ([`mdns`]) and serves its controls
+//! and console on port 80 ([`web`]). WiFi setup follows `mario-clock-rs`.
 
+mod api;
 mod mdns;
 mod web;
 

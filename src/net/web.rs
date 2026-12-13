@@ -1,73 +1,58 @@
-//! A small web server on port 80, on both networks: `/` is a page that shows
-//! the console live, `/log?from=<offset>` the console output since that
-//! offset (the next one in the `X-Next` header).
+//! A small web server on port 80, on both networks: `/` the page with the
+//! controls and the console, over the API in [`super::api`]. The page
+//! listens to `/events` (server-sent events): `state` whenever the controls'
+//! state changes, and `log` with new console output (`from`, the offset it
+//! starts at, `log` the text; the event id is the offset after it, which
+//! the browser sends back as `Last-Event-ID` when it reconnects).
+
+use core::fmt::Write;
 
 use embassy_net::Stack;
 use embassy_net::tcp::TcpSocket;
-use embassy_time::{Duration, Timer};
+use embassy_time::{Duration, Instant, Timer};
 
+use super::api;
 use crate::console;
 
 pub(super) const PORT: u16 = 80;
-/// Connections each network takes at once: the page polling while the
-/// browser asks for something else (its icon).
-pub(super) const SOCKETS: usize = 2;
+/// Connections each network takes at once: an open page's event stream,
+/// and room for its other requests (or a second page).
+pub(super) const SOCKETS: usize = 3;
 
-/// How long a client may take before it is dropped.
+/// How long a client may leave sent data unacknowledged before it is
+/// dropped (an event stream may be idle for longer).
 const TIMEOUT: Duration = Duration::from_secs(10);
-/// Output sent per write; `/log` streams in pieces of this size.
+/// The buffer the API's answers are written into, and the console output
+/// escaped on its way out.
 const CHUNK: usize = 512;
+/// Console bytes escaped at a time: at most 6 bytes each escaped, so they
+/// fit in the rest of the buffer.
+const RAW: usize = 64;
+/// How often an event stream looks for new output or a changed state.
+const TICK: Duration = Duration::from_millis(200);
+/// The longest an event stream stays silent: a comment then shows whether
+/// the client is still there.
+const KEEPALIVE: Duration = Duration::from_secs(15);
 
-const PAGE: &str = r#"<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>lenia</title>
-<style>
-body{margin:0;background:#111;color:#ccc;font:13px/1.4 ui-monospace,monospace}
-pre{margin:0;padding:8px;white-space:pre-wrap;word-break:break-all}
-#off{position:fixed;top:6px;right:8px;color:#e55;display:none}
-</style></head>
-<body><div id="off">offline</div><pre id="log"></pre><script>
-const log = document.getElementById('log'), off = document.getElementById('off');
-let from = 0;
-async function poll() {
-  try {
-    const r = await fetch('/log?from=' + from);
-    const text = await r.text();
-    const start = Number(r.headers.get('X-From'));
-    if (from && start > from) log.textContent += '--- skipped ---\n';
-    if (start < from) log.textContent += '--- board restarted ---\n';
-    from = Number(r.headers.get('X-Next'));
-    off.style.display = 'none';
-    if (text) {
-      const bottom = innerHeight + scrollY >= document.body.scrollHeight - 8;
-      log.textContent = (log.textContent + text).slice(-200000);
-      if (bottom) scrollTo(0, document.body.scrollHeight);
-    }
-  } catch (e) {
-    off.style.display = 'block';
-  }
-  setTimeout(poll, 1000);
-}
-poll();
-</script></body></html>
-"#;
+const PAGE: &str = include_str!("pages/index.html");
 
 /// Answers one connection at a time; [`SOCKETS`] of these run per network.
-#[embassy_executor::task(pool_size = 4)]
+#[embassy_executor::task(pool_size = 2 * SOCKETS)]
 pub(super) async fn web_task(stack: Stack<'static>) {
     let mut rx = [0u8; 1024];
     let mut tx = [0u8; 1024];
-    let mut request = [0u8; 512];
+    let mut request = [0u8; 768];
     let mut chunk = [0u8; CHUNK];
     loop {
         let mut socket = TcpSocket::new(stack, &mut rx, &mut tx);
         socket.set_timeout(Some(TIMEOUT));
         if socket.accept(PORT).await.is_ok() {
             let _ = answer(&mut socket, &mut request, &mut chunk).await;
-            let _ = socket.flush().await;
+            // Close our side and wait for the client to close its own (it
+            // does once it has the answer): the socket is free again at
+            // once, without cutting the answer short.
             socket.close();
-            // Let the client read the end before the socket is reused.
-            Timer::after(Duration::from_millis(50)).await;
+            while let Ok(1..) = socket.read(&mut request).await {}
         }
         socket.abort();
         let _ = socket.flush().await;
@@ -79,52 +64,128 @@ async fn answer(
     request: &mut [u8],
     chunk: &mut [u8],
 ) -> Result<(), embassy_net::tcp::Error> {
-    // Only the request line matters.
+    // The request line and headers; a body isn't used.
     let mut len = 0;
-    while !request[..len].contains(&b'\n') && len < request.len() {
+    while !request[..len].windows(4).any(|w| w == b"\r\n\r\n") && len < request.len() {
         match socket.read(&mut request[len..]).await? {
             0 => return Ok(()),
             n => len += n,
         }
     }
-    let line = request[..len].split(|&b| b == b'\n').next().unwrap_or(&[]);
-    let path = line.split(|&b| b == b' ').nth(1).unwrap_or(&[]);
+    let request = &request[..len];
+    let line = request.split(|&b| b == b'\n').next().unwrap_or(&[]);
+    let mut words = line.split(|&b| b == b' ');
+    let method = words.next().unwrap_or(&[]);
+    let path = core::str::from_utf8(words.next().unwrap_or(&[])).unwrap_or("");
 
-    if path == b"/" {
+    if path == "/" {
         send(socket, b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n").await?;
         send(socket, PAGE.as_bytes()).await
-    } else if let Some(from) = path.strip_prefix(b"/log?from=") {
-        let from = core::str::from_utf8(from).ok().and_then(|f| f.parse().ok()).unwrap_or(0);
-        // Up to the end as it is now: later lines come with the next poll.
-        let (mut at, end) = console::span(from);
-        let mut header = Header::new();
-        let _ = core::fmt::write(
-            &mut header,
-            format_args!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n\
-                 Cache-Control: no-store\r\nX-From: {}\r\nX-Next: {}\r\n\
-                 Content-Length: {}\r\nConnection: close\r\n\r\n",
-                at,
-                end,
-                end - at
-            ),
-        );
-        send(socket, header.bytes()).await?;
-        while at < end {
-            let want = chunk.len().min((end - at) as usize);
-            let n = console::read(at, &mut chunk[..want]);
-            if n == 0 {
-                // Overwritten while it was being sent: the length no longer
-                // holds, so end the connection.
-                break;
-            }
-            send(socket, &chunk[..n]).await?;
-            at += n as u64;
+    } else if path == "/options" {
+        json(socket, chunk, |t| api::options(t)).await
+    } else if path == "/events" {
+        let from = header(request, "Last-Event-ID").and_then(|f| f.parse().ok()).unwrap_or(0);
+        events(socket, chunk, from).await
+    } else if let Some(query) = path.strip_prefix("/set?") {
+        if method != b"POST" {
+            send(socket, b"HTTP/1.1 405 Method Not Allowed\r\nAllow: POST\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
+        } else if api::set(query).is_none() {
+            send(socket, b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
+        } else {
+            json(socket, chunk, |t| {
+                t.write_str("{")?;
+                api::state(t)?;
+                t.write_str("}")
+            })
+            .await
         }
-        Ok(())
     } else {
         send(socket, b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
     }
+}
+
+/// The value of header `name` in `request`.
+fn header<'a>(request: &'a [u8], name: &str) -> Option<&'a str> {
+    request.split(|&b| b == b'\n').skip(1).find_map(|line| {
+        let (key, value) = core::str::from_utf8(line).ok()?.split_once(':')?;
+        key.eq_ignore_ascii_case(name).then(|| value.trim())
+    })
+}
+
+/// The event stream, until the client goes: the state whenever it changes,
+/// the console output from offset `from` (or the oldest kept) on.
+async fn events(socket: &mut TcpSocket<'_>, chunk: &mut [u8], mut from: u64) -> Result<(), embassy_net::tcp::Error> {
+    send(socket, b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").await?;
+    let mut sent_state = None;
+    let mut sent_at = Instant::now();
+    loop {
+        let mut text = Text::new(chunk);
+        let state = text
+            .write_str("event: state\ndata: {")
+            .and_then(|_| api::state(&mut text))
+            .and_then(|_| text.write_str("}\n\n"));
+        let hash = fnv(text.bytes());
+        if state.is_ok() && sent_state != Some(hash) {
+            send(socket, text.bytes()).await?;
+            sent_state = Some(hash);
+            sent_at = Instant::now();
+        }
+
+        let (mut at, end) = console::span(from);
+        if at < end {
+            let mut head = [0u8; 80];
+            let mut text = Text::new(&mut head);
+            let _ = write!(text, "event: log\nid: {}\ndata: {{\"from\":{},\"log\":\"", end, at);
+            send(socket, text.bytes()).await?;
+            while at < end {
+                let (raw, escaped) = chunk.split_at_mut(RAW);
+                let n = console::read(at, &mut raw[..RAW.min((end - at) as usize)]);
+                if n == 0 {
+                    // Overwritten meanwhile: what is left is gone.
+                    break;
+                }
+                let m = escape(&raw[..n], escaped);
+                send(socket, &escaped[..m]).await?;
+                at += n as u64;
+            }
+            send(socket, b"\"}\n\n").await?;
+            from = end;
+            sent_at = Instant::now();
+        }
+
+        if sent_at.elapsed() >= KEEPALIVE {
+            send(socket, b":\n\n").await?;
+            sent_at = Instant::now();
+        }
+        Timer::after(TICK).await;
+    }
+}
+
+/// FNV-1a: tells whether the state changed since it was last sent.
+fn fnv(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0x811c_9dc5, |h, &b| (h ^ b as u32).wrapping_mul(0x0100_0193))
+}
+
+/// Writes `raw` into `out` as the inside of a JSON string; returns how many
+/// bytes that took (at most 6 per byte).
+fn escape(raw: &[u8], out: &mut [u8]) -> usize {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut n = 0;
+    for &b in raw {
+        let unicode = [b'\\', b'u', b'0', b'0', HEX[(b >> 4) as usize], HEX[(b & 15) as usize]];
+        let e: &[u8] = match b {
+            b'"' => b"\\\"",
+            b'\\' => b"\\\\",
+            b'\n' => b"\\n",
+            b'\r' => b"\\r",
+            b'\t' => b"\\t",
+            0..0x20 | 0x7f => &unicode,
+            _ => core::slice::from_ref(&b),
+        };
+        out[n..n + e.len()].copy_from_slice(e);
+        n += e.len();
+    }
+    n
 }
 
 async fn send(socket: &mut TcpSocket<'_>, mut bytes: &[u8]) -> Result<(), embassy_net::tcp::Error> {
@@ -138,15 +199,39 @@ async fn send(socket: &mut TcpSocket<'_>, mut bytes: &[u8]) -> Result<(), embass
     Ok(())
 }
 
-/// The response header, formatted in place.
-struct Header {
-    buf: [u8; 256],
+/// Answers with the JSON `write` puts into `buf`.
+async fn json(
+    socket: &mut TcpSocket<'_>,
+    buf: &mut [u8],
+    write: impl FnOnce(&mut Text) -> core::fmt::Result,
+) -> Result<(), embassy_net::tcp::Error> {
+    let mut body = Text::new(buf);
+    if write(&mut body).is_err() {
+        return send(socket, b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+    }
+    let mut head = [0u8; 160];
+    let mut header = Text::new(&mut head);
+    let _ = core::fmt::write(
+        &mut header,
+        format_args!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n\
+             Content-Length: {}\r\nConnection: close\r\n\r\n",
+            body.bytes().len()
+        ),
+    );
+    send(socket, header.bytes()).await?;
+    send(socket, body.bytes()).await
+}
+
+/// Text formatted in place into a buffer; too long is an error.
+pub(super) struct Text<'a> {
+    buf: &'a mut [u8],
     len: usize,
 }
 
-impl Header {
-    fn new() -> Self {
-        Self { buf: [0; 256], len: 0 }
+impl<'a> Text<'a> {
+    fn new(buf: &'a mut [u8]) -> Self {
+        Self { buf, len: 0 }
     }
 
     fn bytes(&self) -> &[u8] {
@@ -154,7 +239,7 @@ impl Header {
     }
 }
 
-impl core::fmt::Write for Header {
+impl core::fmt::Write for Text<'_> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
         let end = self.len + s.len();
         self.buf.get_mut(self.len..end).ok_or(core::fmt::Error)?.copy_from_slice(s.as_bytes());

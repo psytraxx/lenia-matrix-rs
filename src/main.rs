@@ -31,6 +31,7 @@ use life::world::World;
 use net::NetAudio;
 
 mod console;
+mod control;
 mod display;
 mod life;
 mod net;
