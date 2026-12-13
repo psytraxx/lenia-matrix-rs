@@ -1,7 +1,9 @@
 [target.xtensa-esp32s3-none-elf]
 runner = "espflash flash -c esp32s3 -s 16mb -m dio -f 80mhz --no-skip --monitor"
 # Scoped to the device target so it never leaks into the host preview crate.
-rustflags = ["-C", "link-arg=-nostartfiles"]
+# Hot loops run from IRAM, which is writable and executable by design: tell
+# the linker so (Rust >= 1.100 shows its notes as warnings).
+rustflags = ["-C", "link-arg=-nostartfiles", "-C", "link-arg=-Wl,--no-warn-rwx-segments"]
 
 [env]
 ESP_LOG = "INFO"
