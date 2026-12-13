@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>lenia</title>
+<style>
+:root{--bg:#111;--fg:#ddd;--dim:#888;--accent:#c6f;--line:#333}
+body{margin:0 auto;max-width:640px;padding:12px 14px 32px;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif}
+header{display:flex;align-items:baseline;justify-content:space-between}
+h1{font-size:22px;margin:4px 0 2px;letter-spacing:.05em}
+header a{color:var(--dim)}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:20px 0 8px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;color:var(--fg);background:#1d1d1d;border:1px solid var(--line);border-radius:18px;padding:7px 14px;cursor:pointer}
+button.now{border-color:var(--accent)}
+button.pin{background:var(--accent);border-color:var(--accent);color:#111;font-weight:600}
+.auto{color:var(--dim)}
+.auto.pin{color:#111}
+#next{width:100%;margin-top:22px;padding:12px;border-radius:10px;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent)}
+#off{color:#e55;display:none;margin-top:6px}
+p.hint{color:var(--dim);font-size:13px;margin:4px 0 0}
+</style></head>
+<body>
+<header><h1>lenia</h1><a href="/console">console</a></header>
+<p class="hint">Auto lets the show choose; a choice holds until Auto again. The ring marks what's on now.</p>
+<div id="off">offline</div>
+<div id="groups"></div>
+<h2>Brightness</h2>
+<input id="bright" type="range" min="1" max="255">
+<button id="next">Next scene</button>
+<script>
+const GROUPS = [['effects', 'Effects'], ['palette', 'Palette'], ['sparkle', 'Sparkle'], ['symbol', 'Symbol']];
+const groups = document.getElementById('groups'), bright = document.getElementById('bright');
+const off = document.getElementById('off');
+let state = null, sliding = 0;
+
+function chips(options) {
+  return {
+    effects: options.effects.map((n, i) => [String(i), n]),
+    palette: options.palettes.map((n, i) => [String(i), n]),
+    sparkle: [['on', 'On'], ['off', 'Off']],
+    symbol: [['none', 'None']].concat(options.symbols.map((n, i) => [String(i), n])),
+  };
+}
+
+function build(options) {
+  const all = chips(options);
+  for (const [key, title] of GROUPS) {
+    const h = document.createElement('h2');
+    h.textContent = title;
+    const row = document.createElement('div');
+    row.className = 'chips';
+    for (const [value, name] of [['auto', 'Auto']].concat(all[key])) {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.dataset.key = key;
+      b.dataset.value = value;
+      if (value === 'auto') b.className = 'auto';
+      b.onclick = () => set(key + '=' + value);
+      row.appendChild(b);
+    }
+    groups.append(h, row);
+  }
+}
+
+function render() {
+  for (const b of groups.querySelectorAll('button')) {
+    const s = state[b.dataset.key];
+    b.classList.toggle('pin', s.pin === b.dataset.value);
+    b.classList.toggle('now', s.now === b.dataset.value);
+  }
+  if (Date.now() > sliding) bright.value = state.brightness;
+}
+
+async function set(query) {
+  try {
+    const r = await fetch('/set?' + query, { method: 'POST' });
+    state = await r.json();
+    render();
+  } catch (e) {}
+}
+
+async function poll() {
+  try {
+    state = await (await fetch('/state')).json();
+    off.style.display = 'none';
+    render();
+  } catch (e) {
+    off.style.display = 'block';
+  }
+  setTimeout(poll, 1000);
+}
+
+let timer = 0;
+bright.oninput = () => {
+  sliding = Date.now() + 1500;
+  clearTimeout(timer);
+  timer = setTimeout(() => set('brightness=' + bright.value), 120);
+};
+document.getElementById('next').onclick = () => set('next=1');
+
+(async () => {
+  build(await (await fetch('/options')).json());
+  poll();
+})();
+</script>
+</body></html>
