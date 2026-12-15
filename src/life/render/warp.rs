@@ -31,15 +31,19 @@ const RTABLE: usize = 184;
 pub(super) struct Warp {
     /// Distance of each quadrant cell from the panel centre, in 1/`RSTEPS`
     /// cells.
-    radius: [u8; Q * Q],
+    pub(super) radius: [u8; Q * Q],
     /// Per radius: the factor to scale a cell's offset from the centre by,
     /// and the warped radius in whole cells (for the colour rings).
     table: [(f32, i32); RTABLE],
 }
 
 impl Warp {
-    pub(super) fn new() -> Self {
-        Self { radius: radii(CENTRE), table: [(1.0, 0); RTABLE] }
+    pub(super) const EMPTY: Self = Self { radius: [0; Q * Q], table: [(0.0, 0); RTABLE] };
+
+    pub(super) fn start(&mut self) {
+        radii(&mut self.radius, CENTRE);
+        // `prepare` never sets the centre itself (r = 0).
+        self.table[0] = (1.0, 0);
     }
 
     /// Sets up a frame at `strength` (0..=1), with the smoothed `bass` and

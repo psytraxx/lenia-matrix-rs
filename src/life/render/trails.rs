@@ -23,9 +23,7 @@ pub(super) struct Trails {
 }
 
 impl Trails {
-    pub(super) fn new() -> Self {
-        Self { last: [Px::default(); Q * Q], last_ms: 0, zoom: 1.0, fade: 0 }
-    }
+    pub(super) const EMPTY: Self = Self { last: [Px::BLACK; Q * Q], last_ms: 0, zoom: 0.0, fade: 0 };
 
     /// Sets up a frame at `strength` (0..=1), with the smoothed `bass` and
     /// the beat's `echo` (1 on the beat, easing to 0).
