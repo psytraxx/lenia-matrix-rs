@@ -66,7 +66,6 @@ pub const COMBOS: &[&[Effect]] = &[
     &[Effect::Neon],
     &[Effect::Slitscan],
     &[Effect::Tunnel, Effect::Trails],
-    &[Effect::Kaleido, Effect::Neon],
 ];
 /// How long a combination stays.
 pub const SWITCH_MS: u64 = 30_000;

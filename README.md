@@ -28,8 +28,8 @@ The director runs one of these combinations at a time (None is the plain picture
 | ![Swish](docs/media/swish.gif) | ![Swirl and swish](docs/media/swirl-swish.gif) | ![Anaglyph](docs/media/anaglyph.gif) | ![Tunnel](docs/media/tunnel.gif) |
 | **Kaleido** | **Chase** | **Neon** | **Slitscan** |
 | ![Kaleido](docs/media/kaleido.gif) | ![Chase](docs/media/chase.gif) | ![Neon](docs/media/neon.gif) | ![Slitscan](docs/media/slitscan.gif) |
-| **Tunnel + Trails** | **Kaleido + Neon** | | |
-| ![Tunnel and trails](docs/media/tunnel-trails.gif) | ![Kaleido and neon](docs/media/kaleido-neon.gif) | | |
+| **Tunnel + Trails** | | | |
+| ![Tunnel and trails](docs/media/tunnel-trails.gif) | | | |
 
 Swish smears the picture along circles about the centre into light streaks that swing like a pendulum and whoosh on the beat; anaglyph pulls red and cyan copies apart sideways, like 3D glasses, swinging slowly so they trade sides, further on bass and beats. Tunnel flies through a tube whose wall is the world; kaleido folds the picture into a turning six-pointed star; chase lights up square rings to the beat like an LED wall, the creatures cut out of them; neon leaves only the creatures' outlines, in running rainbow rings; slitscan shows older moments the further out you look, so beats and creatures travel outward as rings. Every effect moves on its own clock too, so all of them stay alive without music. Sparkle is not one of the combinations: it comes and goes on its own (a coin toss every 15 s), over any of them.
 
