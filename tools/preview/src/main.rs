@@ -109,7 +109,8 @@ fn write_png(path: &str, rgb: &[u8]) {
 /// blending between steps like the device, silent, effects as the director
 /// picks them. Calls `frame` for each image.
 fn run(world: &mut World, secs: u32, fps: u32, frame: impl FnMut(u32, &[u8])) {
-    let mut show = Show::new(Img::PROFILE, 1);
+    let mut renderer = Renderer::EMPTY;
+    let mut show = Show::new(&mut renderer, Img::PROFILE, 1);
     run_with(world, secs, fps, &Silence, |prev, cur, t, now, img| {
         show.frame(prev, cur, t, now, &Silence, img);
     }, frame);
@@ -220,7 +221,8 @@ fn clip(path: &str, seed: u32, mix: Mix) {
         gif::Encoder::new(BufWriter::new(File::create(path).unwrap()), IMG as u16, IMG as u16, &[]).unwrap();
     gif.set_repeat(gif::Repeat::Infinite).unwrap();
     let audio = Beat(Cell::new(Audio::SILENT));
-    let mut r = Renderer::new(Profile { gamma: 1.0, planes: 8 });
+    let mut r = Renderer::EMPTY;
+    r.start(Profile { gamma: 1.0, planes: 8 });
     let mut w = new_world(seed, None);
     run_with(&mut w, WARMUP_S + CLIP_S, CLIP_FPS, &audio, |prev, cur, t, now, img| {
         let cues = Cues { now_ms: now, audio: audio.audio(now), mix };
@@ -242,25 +244,13 @@ fn combos() {
     std::thread::scope(|s| {
         for (i, combo) in COMBOS.iter().enumerate() {
             s.spawn(move || {
-                let mut mix = Mix::default();
-                for e in combo.iter() {
-                    match e {
-                        Effect::Swirl => mix.swirl = 1.0,
-                        Effect::Warp => mix.warp = 1.0,
-                        Effect::Trails => mix.trails = 1.0,
-                        Effect::Swish => mix.swish = 1.0,
-                        Effect::Anaglyph => mix.anaglyph = 1.0,
-                    }
-                }
-                clip(&format!("{MEDIA}/{}.gif", combo_name(combo)), i as u32 * 31 + 5, mix);
+                clip(&format!("{MEDIA}/{}.gif", combo_name(combo)), i as u32 * 31 + 5, Mix::of(combo));
             });
         }
         s.spawn(|| clip(&format!("{MEDIA}/sparkle.gif"), 77, Mix { sparkle: 1.0, ..Mix::default() }));
     });
 }
 
-/// One clip per palette: the same scene with the warp, so only the colours
-/// differ.
 /// One clip per symbol, at full strength over the plain picture.
 fn symbols() {
     fs::create_dir_all(MEDIA).unwrap();
@@ -275,6 +265,8 @@ fn symbols() {
     });
 }
 
+/// One clip per palette: the same scene with the warp, so only the colours
+/// differ.
 fn palettes() {
     fs::create_dir_all(MEDIA).unwrap();
     std::thread::scope(|s| {

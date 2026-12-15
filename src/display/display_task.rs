@@ -6,7 +6,7 @@ use static_cell::ConstStaticCell;
 
 use crate::control;
 use crate::life::ports::Canvas;
-use crate::life::render::Snapshot;
+use crate::life::render::{Renderer, Snapshot};
 use crate::life::show::Show;
 use crate::net::NetAudio;
 use crate::{FBType, FrameBufferExchange, RENDER_US, SnapshotExchange, step_period_us};
@@ -29,7 +29,8 @@ pub(crate) async fn display_task(
     static CUR: ConstStaticCell<Snapshot> = ConstStaticCell::new(Snapshot::EMPTY);
     let mut prev = PREV.take();
     let mut cur = CUR.take();
-    let mut show = Show::new(FBType::PROFILE, esp_hal::rng::Rng::new().random());
+    static RENDERER: ConstStaticCell<Renderer> = ConstStaticCell::new(Renderer::EMPTY);
+    let mut show = Show::new(RENDERER.take(), FBType::PROFILE, esp_hal::rng::Rng::new().random());
     println!("look: {:?}", show.look());
     control::publish(show.look());
     let mut since = Instant::now();

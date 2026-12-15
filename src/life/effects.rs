@@ -1,7 +1,6 @@
 //! Which visual effects and palette run, and how strongly: the policy, kept
-//! apart from the renderer. The renderer always runs the same pipeline (swirl,
-//! radial warp, feedback trails, swish, anaglyph) and only takes a strength
-//! per effect from 0 (identity) to 1; switching effects is moving those
+//! apart from the renderer. The renderer always runs the same pipeline and
+//! only takes a strength per effect from 0 (identity) to 1; switching effects is moving those
 //! strengths, which glide over `FADE_MS`, so changes morph instead of
 //! cutting.
 
@@ -22,10 +21,31 @@ pub enum Effect {
     /// Double vision: red and cyan copies pulled apart sideways, like
     /// 3D glasses.
     Anaglyph,
+    /// Flying through a tube whose wall is the world.
+    Tunnel,
+    /// A second, six-fold kaleidoscope, turning: creatures become stars.
+    Kaleido,
+    /// Square rings light up to the beat, like an LED wall.
+    Chase,
+    /// Only the creatures' outlines, in running rainbow rings.
+    Neon,
+    /// The further out, the older the picture.
+    Slitscan,
 }
 
 /// Every effect, for fading each toward its target.
-const EFFECTS: [Effect; 5] = [Effect::Swirl, Effect::Warp, Effect::Trails, Effect::Swish, Effect::Anaglyph];
+const EFFECTS: [Effect; 10] = [
+    Effect::Swirl,
+    Effect::Warp,
+    Effect::Trails,
+    Effect::Swish,
+    Effect::Anaglyph,
+    Effect::Tunnel,
+    Effect::Kaleido,
+    Effect::Chase,
+    Effect::Neon,
+    Effect::Slitscan,
+];
 
 /// The combinations the director picks from: none (the plain picture) up to
 /// two effects.
@@ -40,6 +60,13 @@ pub const COMBOS: &[&[Effect]] = &[
     &[Effect::Swish],
     &[Effect::Anaglyph],
     &[Effect::Swirl, Effect::Swish],
+    &[Effect::Tunnel],
+    &[Effect::Kaleido],
+    &[Effect::Chase],
+    &[Effect::Neon],
+    &[Effect::Slitscan],
+    &[Effect::Tunnel, Effect::Trails],
+    &[Effect::Kaleido, Effect::Neon],
 ];
 /// How long a combination stays.
 pub const SWITCH_MS: u64 = 30_000;
@@ -66,6 +93,11 @@ pub struct Mix {
     pub trails: f32,
     pub swish: f32,
     pub anaglyph: f32,
+    pub tunnel: f32,
+    pub kaleido: f32,
+    pub chase: f32,
+    pub neon: f32,
+    pub slitscan: f32,
     pub sparkle: f32,
     pub tint: Tint,
     /// The symbol's strength, and which of `SYMBOLS` it is.
@@ -103,6 +135,16 @@ pub struct Look {
 }
 
 impl Mix {
+    /// `effects` at full strength, nothing else.
+    #[allow(dead_code)] // the preview's clips
+    pub fn of(effects: &[Effect]) -> Self {
+        let mut mix = Self::default();
+        for &e in effects {
+            *mix.get_mut(e) = 1.0;
+        }
+        mix
+    }
+
     fn get_mut(&mut self, e: Effect) -> &mut f32 {
         match e {
             Effect::Swirl => &mut self.swirl,
@@ -110,6 +152,11 @@ impl Mix {
             Effect::Trails => &mut self.trails,
             Effect::Swish => &mut self.swish,
             Effect::Anaglyph => &mut self.anaglyph,
+            Effect::Tunnel => &mut self.tunnel,
+            Effect::Kaleido => &mut self.kaleido,
+            Effect::Chase => &mut self.chase,
+            Effect::Neon => &mut self.neon,
+            Effect::Slitscan => &mut self.slitscan,
         }
     }
 }
@@ -269,13 +316,7 @@ mod tests {
         for t in (20..=2500).step_by(20) {
             m = d.update(t, &Controls::AUTO);
         }
-        let on = |m: &Mix, e: Effect| match e {
-            Effect::Swirl => m.swirl,
-            Effect::Warp => m.warp,
-            Effect::Trails => m.trails,
-            Effect::Swish => m.swish,
-            Effect::Anaglyph => m.anaglyph,
-        };
+        let on = |m: &Mix, e: Effect| *m.clone().get_mut(e);
         for e in EFFECTS {
             assert_eq!(on(&m, e), if first.contains(&e) { 1.0 } else { 0.0 });
         }

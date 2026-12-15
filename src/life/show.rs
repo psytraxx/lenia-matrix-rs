@@ -5,17 +5,19 @@ use super::effects::{Controls, Director, Look};
 use super::ports::{AudioIn, Canvas, Profile};
 use super::render::{Cues, Renderer, Snapshot};
 
-pub struct Show {
-    renderer: Renderer,
+pub struct Show<'a> {
+    renderer: &'a mut Renderer,
     director: Director,
     look: Look,
     controls: Controls,
 }
 
-impl Show {
-    pub fn new(profile: Profile, seed: u32) -> Self {
+impl<'a> Show<'a> {
+    /// Runs on `renderer` (an `EMPTY` one, too large for a task's stack).
+    pub fn new(renderer: &'a mut Renderer, profile: Profile, seed: u32) -> Self {
+        renderer.start(profile);
         let director = Director::new(seed);
-        Self { renderer: Renderer::new(profile), look: director.look(), director, controls: Controls::AUTO }
+        Self { renderer, look: director.look(), director, controls: Controls::AUTO }
     }
 
     /// The effects and palette running now.

@@ -10,14 +10,13 @@ pub(super) const CENTRE: f32 = (N as f32 - 1.0) / 2.0;
 /// Distance tables are in steps of 1/`RSTEPS` cell.
 pub(super) const RSTEPS: f32 = 4.0;
 
-/// Distance of each quadrant cell from (`c`, `c`), in 1/`RSTEPS` cells.
-pub(super) fn radii(c: f32) -> [u8; Q * Q] {
-    let mut radius = [0u8; Q * Q];
+/// Fills `radius` with the distance of each quadrant cell from (`c`, `c`),
+/// in 1/`RSTEPS` cells.
+pub(super) fn radii(radius: &mut [u8; Q * Q], c: f32) {
     for (i, r) in radius.iter_mut().enumerate() {
         let (dx, dy) = ((i % Q) as f32 - c, (i / Q) as f32 - c);
         *r = (sqrt(dx * dx + dy * dy) * RSTEPS + 0.5) as u8;
     }
-    radius
 }
 
 /// Folds a panel coordinate (any integer) into the top-left quadrant: the

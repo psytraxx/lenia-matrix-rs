@@ -20,6 +20,10 @@ pub fn sin(x: f32) -> f32 {
     libm::sinf(x)
 }
 
+pub fn atan2(y: f32, x: f32) -> f32 {
+    libm::atan2f(y, x)
+}
+
 pub fn floor(x: f32) -> f32 {
     libm::floorf(x)
 }

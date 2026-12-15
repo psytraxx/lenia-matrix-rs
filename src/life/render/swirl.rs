@@ -26,8 +26,10 @@ pub(super) struct Swirl {
 }
 
 impl Swirl {
-    pub(super) fn new() -> Self {
-        Self { radius: radii(QCENTRE), table: [(1.0, 0.0); QTABLE] }
+    pub(super) const EMPTY: Self = Self { radius: [0; Q * Q], table: [(0.0, 0.0); QTABLE] };
+
+    pub(super) fn start(&mut self) {
+        radii(&mut self.radius, QCENTRE);
     }
 
     /// Sets up a frame at `strength` (0..=1) with the smoothed `bass`.

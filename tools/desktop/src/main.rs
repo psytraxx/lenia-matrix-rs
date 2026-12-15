@@ -25,7 +25,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use leds::Leds;
 use life::ports::{AudioIn, Canvas};
-use life::render::Snapshot;
+use life::render::{Renderer, Snapshot};
 use life::show::Show;
 use life::world::World;
 use life::{STEP_HZ, species};
@@ -93,7 +93,8 @@ fn main() {
 fn run(audio: &impl AudioIn, sink: &mut impl Sink, clock: Instant) {
     let seed = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos() as u32;
     let mut leds = Leds::new();
-    let mut show = Show::new(Leds::PROFILE, seed);
+    let mut renderer = Renderer::EMPTY;
+    let mut show = Show::new(&mut renderer, Leds::PROFILE, seed);
     println!("look: {:?}", show.look());
 
     let mut world = Box::new(World::EMPTY);

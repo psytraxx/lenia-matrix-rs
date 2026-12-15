@@ -5,9 +5,9 @@
 - Core 0 runs the simulation: a 64×64 torus, convolution via f32 FFT.
 - The world is a kaleidoscope: mirrored in both axes, so only one quadrant is computed for display.
 - Core 1 renders psychedelic HSV colour (time, density, distance from the centre, growth), blending between steps, gamma and temporal dithering.
-- Effects (swirl, radial warp, feedback trails, swish spin blur, red/cyan anaglyph double vision) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
+- Effects (swirl, radial warp, feedback trails, swish spin blur, red/cyan anaglyph double vision, tunnel, six-fold kaleidoscope, beat chase, neon outlines, slit-scan) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
 - Sparkle: twinkling stars on the creatures, bursting on beats (comet streaks with trails), switched on or off at random every 15 s over whatever else runs.
-- Palettes (natural, binary, thermal, duotone, posterize, complement) colour the finished picture, a new one every 20 s, fading over 2 s.
+- Palettes (natural, binary, thermal, duotone, posterize, complement, blacklight) colour the finished picture, a new one every 20 s, fading over 2 s.
 - Symbols (om, lotus, eye, hamsa, dragon head, galaxy vortex; some from photos) surface every 30 s for 6 s: inside the symbol the brightness flips, so it glows in a vivid colour opposite the scene's hue and the creatures cut through it.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - Without its home network (credentials in `wifi.env`, see `wifi.env.example`) in range, the board opens its own open WiFi network `lenia` at 192.168.4.1 and hands out addresses, so a phone or laptop can join and stream AudioSync to port 11988. Android asks whether to stay on a network without internet: say yes. After 2 minutes with nobody on it, the board looks for the home network again.
@@ -24,10 +24,14 @@ The director runs one of these combinations at a time (None is the plain picture
 | ![No effect](docs/media/none.gif) | ![Warp](docs/media/warp.gif) | ![Swirl](docs/media/swirl.gif) | ![Trails](docs/media/trails.gif) |
 | **Warp + Trails** | **Swirl + Warp** | **Swirl + Trails** | **Sparkle** |
 | ![Warp and trails](docs/media/warp-trails.gif) | ![Swirl and warp](docs/media/swirl-warp.gif) | ![Swirl and trails](docs/media/swirl-trails.gif) | ![Sparkle](docs/media/sparkle.gif) |
-| **Swish** | **Swirl + Swish** | **Anaglyph** | |
-| ![Swish](docs/media/swish.gif) | ![Swirl and swish](docs/media/swirl-swish.gif) | ![Anaglyph](docs/media/anaglyph.gif) | |
+| **Swish** | **Swirl + Swish** | **Anaglyph** | **Tunnel** |
+| ![Swish](docs/media/swish.gif) | ![Swirl and swish](docs/media/swirl-swish.gif) | ![Anaglyph](docs/media/anaglyph.gif) | ![Tunnel](docs/media/tunnel.gif) |
+| **Kaleido** | **Chase** | **Neon** | **Slitscan** |
+| ![Kaleido](docs/media/kaleido.gif) | ![Chase](docs/media/chase.gif) | ![Neon](docs/media/neon.gif) | ![Slitscan](docs/media/slitscan.gif) |
+| **Tunnel + Trails** | **Kaleido + Neon** | | |
+| ![Tunnel and trails](docs/media/tunnel-trails.gif) | ![Kaleido and neon](docs/media/kaleido-neon.gif) | | |
 
-Swish smears the picture along circles about the centre into light streaks that swing like a pendulum and whoosh on the beat; anaglyph pulls red and cyan copies apart sideways, like 3D glasses, swinging slowly so they trade sides, further on bass and beats. Every effect moves on its own clock too, so all of them stay alive without music. Sparkle is not one of the combinations: it comes and goes on its own (a coin toss every 15 s), over any of them.
+Swish smears the picture along circles about the centre into light streaks that swing like a pendulum and whoosh on the beat; anaglyph pulls red and cyan copies apart sideways, like 3D glasses, swinging slowly so they trade sides, further on bass and beats. Tunnel flies through a tube whose wall is the world; kaleido folds the picture into a turning six-pointed star; chase lights up square rings to the beat like an LED wall, the creatures cut out of them; neon leaves only the creatures' outlines, in running rainbow rings; slitscan shows older moments the further out you look, so beats and creatures travel outward as rings. Every effect moves on its own clock too, so all of them stay alive without music. Sparkle is not one of the combinations: it comes and goes on its own (a coin toss every 15 s), over any of them.
 
 ## Palettes
 
@@ -38,6 +42,8 @@ The last layer: the director picks a new one every 20 s, out of step with the ef
 | ![Natural](docs/media/palette-natural.gif) | ![Binary](docs/media/palette-binary.gif) | ![Thermal](docs/media/palette-thermal.gif) |
 | **Duotone** | **Posterize** | **Complement** |
 | ![Duotone](docs/media/palette-duotone.gif) | ![Posterize](docs/media/palette-posterize.gif) | ![Complement](docs/media/palette-complement.gif) |
+| **Blacklight** | | |
+| ![Blacklight](docs/media/palette-blacklight.gif) | | |
 
 ## Symbols
 

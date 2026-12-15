@@ -24,6 +24,9 @@ pub enum Palette {
     Posterize,
     /// Each hue turned to its opposite, brightness kept.
     Complement,
+    /// Fluorescent paint under UV light: each hue becomes one of four
+    /// inks, on a violet glow that never goes out.
+    Blacklight,
 }
 
 /// The palettes the director picks from.
@@ -34,8 +37,18 @@ pub const PALETTES: &[Palette] = &[
     Palette::Duotone,
     Palette::Posterize,
     Palette::Complement,
+    Palette::Blacklight,
 ];
 
+/// Inks by hue sector, red to yellow first: orange, green, green, cyan,
+/// pink, pink.
+const INKS: [[u8; 3]; 6] =
+    [[255, 115, 0], [25, 255, 12], [25, 255, 12], [0, 230, 255], [255, 12, 140], [255, 12, 140]];
+/// The violet at black and at `GLOW_AT`; from `INK_AT` on it is all ink.
+const DARK: Px = Px { r: 26, g: 0, b: 56 };
+const GLOW: Px = Px { r: 80, g: 0, b: 190 };
+const GLOW_AT: u32 = 24;
+const INK_AT: u32 = 56;
 const BINARY_THRESHOLD: u8 = 60;
 /// Gradient stops: value, colour.
 const THERMAL: &[(u8, [u8; 3])] =
@@ -61,8 +74,35 @@ impl Palette {
                 let m = v as u32 + p.r.min(p.g).min(p.b) as u32;
                 Px { r: (m - p.r as u32) as u8, g: (m - p.g as u32) as u8, b: (m - p.b as u32) as u8 }
             }
+            Palette::Blacklight => {
+                let sector = match (p.r >= p.g, p.g >= p.b, p.b >= p.r) {
+                    (true, true, _) => 0,
+                    (false, true, false) => 1,
+                    (false, true, true) => 2,
+                    (false, false, _) => 3,
+                    (true, false, true) => 4,
+                    (true, false, false) => 5,
+                };
+                let v = v as u32;
+                let [r, g, b] = INKS[sector].map(|c| (c as u32 * v / 255) as u8);
+                let ink = Px { r, g, b };
+                if v >= INK_AT {
+                    ink
+                } else if v >= GLOW_AT {
+                    blend(GLOW, ink, (v - GLOW_AT) * 256 / (INK_AT - GLOW_AT))
+                } else {
+                    blend(DARK, GLOW, v * 256 / GLOW_AT)
+                }
+            }
         }
     }
+}
+
+/// `a` blended toward `b` by `t` (0..=256).
+#[inline(always)]
+fn blend(a: Px, b: Px, t: u32) -> Px {
+    let mix = |x: u8, y: u8| ((x as u32 * (256 - t) + y as u32 * t) >> 8) as u8;
+    Px { r: mix(a.r, b.r), g: mix(a.g, b.g), b: mix(a.b, b.b) }
 }
 
 fn gradient(stops: &[(u8, [u8; 3])], v: u8) -> Px {
@@ -87,9 +127,7 @@ impl Tint {
         if self.t >= 256 || self.from == self.to {
             return self.to.apply(p);
         }
-        let (a, b, t) = (self.from.apply(p), self.to.apply(p), self.t);
-        let mix = |x: u8, y: u8| ((x as u32 * (256 - t) + y as u32 * t) >> 8) as u8;
-        Px { r: mix(a.r, b.r), g: mix(a.g, b.g), b: mix(a.b, b.b) }
+        blend(self.from.apply(p), self.to.apply(p), self.t)
     }
 }
 
@@ -110,6 +148,8 @@ mod tests {
             assert_eq!(p.apply(black), black);
             assert!(p.apply(Px { r: 255, g: 255, b: 255 }).g >= 250);
         }
+        assert_eq!(Palette::Blacklight.apply(black), DARK);
+        assert_eq!(Palette::Blacklight.apply(red), Px { r: 200, g: 90, b: 0 });
         let half = Tint { from: Palette::Natural, to: Palette::Binary, t: 128 };
         assert_eq!(half.apply(red), Px { r: 227, g: 147, b: 127 });
     }
