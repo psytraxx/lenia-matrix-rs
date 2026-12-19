@@ -49,7 +49,7 @@ impl AudioIn for NetAudio {
     /// None while the web page has audio switched off: both cores then run
     /// as in silence.
     fn audio(&self, now_ms: u64) -> Option<Audio> {
-        if !crate::control::audio() {
+        if !crate::control::settings().audio {
             return None;
         }
         live(now_ms)

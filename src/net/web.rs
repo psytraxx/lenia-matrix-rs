@@ -38,6 +38,8 @@ const TICK: Duration = Duration::from_millis(200);
 const KEEPALIVE: Duration = Duration::from_secs(15);
 
 const PAGE: &str = include_str!("pages/index.html");
+/// The looks the page offers, and its pictures (generated).
+const LOOKS: &str = include_str!("pages/looks.js");
 
 /// Answers one connection at a time; [`SOCKETS`] of these run per network.
 /// `portal`: the address everything unknown is redirected to (on the
@@ -87,6 +89,9 @@ async fn answer(
     if path == "/" {
         send(socket, b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n").await?;
         send(socket, PAGE.as_bytes()).await
+    } else if path == "/looks.js" {
+        send(socket, b"HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nConnection: close\r\n\r\n").await?;
+        send(socket, LOOKS.as_bytes()).await
     } else if path == "/options" {
         json(socket, chunk, |t| api::options(t)).await
     } else if path == "/events" {
@@ -98,12 +103,7 @@ async fn answer(
         } else if api::set(query).is_none() {
             send(socket, b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
         } else {
-            json(socket, chunk, |t| {
-                t.write_str("{")?;
-                api::state(t)?;
-                t.write_str("}")
-            })
-            .await
+            json(socket, chunk, |t| api::state(t)).await
         }
     } else if let Some(address) = portal {
         let mut head = [0u8; 128];
@@ -136,9 +136,9 @@ async fn events(socket: &mut TcpSocket<'_>, chunk: &mut [u8], mut from: u64) -> 
     loop {
         let mut text = Text::new(chunk);
         let state = text
-            .write_str("event: state\ndata: {")
+            .write_str("event: state\ndata: ")
             .and_then(|_| api::state(&mut text))
-            .and_then(|_| text.write_str("}\n\n"));
+            .and_then(|_| text.write_str("\n\n"));
         let hash = fnv(text.bytes());
         if state.is_ok() && sent_state != Some(hash) {
             send(socket, text.bytes()).await?;

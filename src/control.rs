@@ -1,34 +1,69 @@
-//! What the web page ([`crate::net::web`]) has set, shared by both cores:
-//! the pins for the show and whether it reacts to audio. The look the show
-//! is on goes the other way, for the page to show.
+//! What the web page ([`crate::net::web`]) has set, shared by both cores.
+//! The look the show is on goes the other way, for the page to show.
 
 use core::cell::Cell;
-use core::sync::atomic::{AtomicBool, Ordering};
 
 use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 
 use crate::life::effects::{Controls, Look};
 
-static CONTROLS: Mutex<CriticalSectionRawMutex, Cell<Controls>> = Mutex::new(Cell::new(Controls::AUTO));
+/// Held down: the whole panel dark. (The other `hold` bits are the core's.)
+pub(crate) const HOLD_BLACKOUT: u8 = 128;
+/// What is held is let go after this long unless it is held anew, so a
+/// phone that drops off the network doesn't leave the panel dark.
+const HOLD_MS: u64 = 2500;
+
+#[derive(Clone, Copy)]
+pub(crate) struct Settings {
+    /// The pins for the show.
+    pub controls: Controls,
+    /// Whether the show reacts to audio; off, it runs as in silence.
+    pub audio: bool,
+    /// In percent.
+    pub brightness: u8,
+    /// Whether the picture stands still: nothing is drawn.
+    pub frozen: bool,
+    /// When `controls.hold` was last set.
+    pub held_ms: u64,
+}
+
+static SETTINGS: Mutex<CriticalSectionRawMutex, Cell<Settings>> = Mutex::new(Cell::new(Settings {
+    controls: Controls::AUTO,
+    audio: true,
+    brightness: 100,
+    frozen: false,
+    held_ms: 0,
+}));
 static LOOK: Mutex<CriticalSectionRawMutex, Cell<Option<Look>>> = Mutex::new(Cell::new(None));
-static AUDIO: AtomicBool = AtomicBool::new(true);
 
-/// Whether the show reacts to audio; off, it runs as in silence.
-pub(crate) fn audio() -> bool {
-    AUDIO.load(Ordering::Relaxed)
+pub(crate) fn settings() -> Settings {
+    SETTINGS.lock(|s| s.get())
 }
 
-pub(crate) fn set_audio(on: bool) {
-    AUDIO.store(on, Ordering::Relaxed);
+/// Changes the settings with `f`, unless it gives up halfway.
+pub(crate) fn change(f: impl FnOnce(&mut Settings) -> Option<()>) -> Option<()> {
+    SETTINGS.lock(|cell| {
+        let mut s = cell.get();
+        f(&mut s)?;
+        cell.set(s);
+        Some(())
+    })
 }
 
-/// The pins, as the show takes them.
-pub(crate) fn controls() -> Controls {
-    CONTROLS.lock(|c| c.get())
-}
+impl Settings {
+    fn hold(&self, now_ms: u64) -> u8 {
+        if now_ms.saturating_sub(self.held_ms) < HOLD_MS { self.controls.hold } else { 0 }
+    }
 
-pub(crate) fn set_controls(controls: Controls) {
-    CONTROLS.lock(|c| c.set(controls));
+    /// What the show takes.
+    pub(crate) fn controls(&self, now_ms: u64) -> Controls {
+        Controls { hold: self.hold(now_ms) & !HOLD_BLACKOUT, ..self.controls }
+    }
+
+    /// The panel's brightness, 0 = dark, 255 = full.
+    pub(crate) fn level(&self, now_ms: u64) -> u8 {
+        if self.hold(now_ms) & HOLD_BLACKOUT != 0 { 0 } else { (self.brightness as u32 * 255 / 100) as u8 }
+    }
 }
 
 /// The look the show is on, once it has started.

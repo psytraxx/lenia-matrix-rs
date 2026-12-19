@@ -27,6 +27,8 @@ pub enum Palette {
     /// Fluorescent paint under UV light: each hue becomes one of four
     /// inks, on a violet glow that never goes out.
     Blacklight,
+    /// Two inks on black: warm hues amber, cold ones cyan.
+    Circuit,
 }
 
 /// The palettes the director picks from.
@@ -38,6 +40,7 @@ pub const PALETTES: &[Palette] = &[
     Palette::Posterize,
     Palette::Complement,
     Palette::Blacklight,
+    Palette::Circuit,
 ];
 
 /// Inks by hue sector, red to yellow first: orange, green, green, cyan,
@@ -49,6 +52,8 @@ const DARK: Px = Px { r: 26, g: 0, b: 56 };
 const GLOW: Px = Px { r: 80, g: 0, b: 190 };
 const GLOW_AT: u32 = 24;
 const INK_AT: u32 = 56;
+const CYAN: Px = Px { r: 0, g: 205, b: 235 };
+const AMBER: Px = Px { r: 255, g: 135, b: 0 };
 const BINARY_THRESHOLD: u8 = 60;
 /// Gradient stops: value, colour.
 const THERMAL: &[(u8, [u8; 3])] =
@@ -73,6 +78,13 @@ impl Palette {
             Palette::Complement => {
                 let m = v as u32 + p.r.min(p.g).min(p.b) as u32;
                 Px { r: (m - p.r as u32) as u8, g: (m - p.g as u32) as u8, b: (m - p.b as u32) as u8 }
+            }
+            Palette::Circuit => {
+                // Red against blue, with a narrow blend between.
+                let (warm, v) = (p.r as i32 - p.b as i32, v as i32);
+                let ink = blend(CYAN, AMBER, (128 + warm * 512 / v.max(1)).clamp(0, 256) as u32);
+                let ch = |c: u8| (c as i32 * v / 255) as u8;
+                Px { r: ch(ink.r), g: ch(ink.g), b: ch(ink.b) }
             }
             Palette::Blacklight => {
                 let sector = match (p.r >= p.g, p.g >= p.b, p.b >= p.r) {
@@ -148,6 +160,9 @@ mod tests {
             assert_eq!(p.apply(black), black);
             assert!(p.apply(Px { r: 255, g: 255, b: 255 }).g >= 250);
         }
+        assert_eq!(Palette::Circuit.apply(black), black);
+        assert_eq!(Palette::Circuit.apply(Px { r: 255, g: 40, b: 0 }), AMBER);
+        assert_eq!(Palette::Circuit.apply(Px { r: 0, g: 40, b: 255 }), CYAN);
         assert_eq!(Palette::Blacklight.apply(black), DARK);
         assert_eq!(Palette::Blacklight.apply(red), Px { r: 200, g: 90, b: 0 });
         let half = Tint { from: Palette::Natural, to: Palette::Binary, t: 128 };
