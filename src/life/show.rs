@@ -17,7 +17,12 @@ impl<'a> Show<'a> {
     pub fn new(renderer: &'a mut Renderer, profile: Profile, seed: u32) -> Self {
         renderer.start(profile);
         let director = Director::new(seed);
-        Self { renderer, look: director.look(), director, controls: Controls::AUTO }
+        Self {
+            renderer,
+            look: director.look(),
+            director,
+            controls: Controls::AUTO,
+        }
     }
 
     /// The effects and palette running now.
@@ -43,7 +48,11 @@ impl<'a> Show<'a> {
         canvas: &mut C,
     ) -> Option<Look> {
         let mix = self.director.update(now_ms, &self.controls);
-        let cues = Cues { now_ms, audio: audio.audio(now_ms), mix };
+        let cues = Cues {
+            now_ms,
+            audio: audio.audio(now_ms),
+            mix,
+        };
         self.renderer.render(prev, cur, t, &cues, canvas);
         let switched = self.director.look() != self.look;
         self.look = self.director.look();

@@ -9,7 +9,10 @@ use crate::{COLS, FBType, PLANES, ROWS};
 /// Display adapter: the HUB75 framebuffer. LEDs are linear, so the panel
 /// needs gamma; its bit planes set the levels.
 impl Canvas for FBType {
-    const PROFILE: Profile = Profile { gamma: 2.0, planes: PLANES as u32 };
+    const PROFILE: Profile = Profile {
+        gamma: 2.0,
+        planes: PLANES as u32,
+    };
 
     #[inline(always)]
     fn set(&mut self, x: i32, y: i32, c: Rgb888) {

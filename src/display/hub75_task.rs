@@ -1,5 +1,6 @@
 use core::sync::atomic::Ordering;
 
+use crate::console::println;
 use embassy_executor::task;
 use embassy_time::{Duration, Instant};
 use esp_hal::{
@@ -8,7 +9,6 @@ use esp_hal::{
     system::Cpu,
 };
 use esp_hub75::{Hub75, Hub75Config, Hub75Pins16};
-use crate::console::println;
 
 use crate::{FBType, FrameBufferExchange, REFRESH_RATE};
 

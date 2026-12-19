@@ -1,7 +1,7 @@
-use embassy_executor::task;
-use embassy_time::Instant;
-use esp_hal::system::Cpu;
 use crate::console::println;
+use embassy_executor::task;
+use embassy_time::{Instant, Timer};
+use esp_hal::system::Cpu;
 use static_cell::ConstStaticCell;
 
 use crate::control;
@@ -23,19 +23,36 @@ pub(crate) async fn display_task(
     fresh: &'static SnapshotExchange,
     recycle: &'static SnapshotExchange,
 ) {
-    println!("Starting display_task() on core {}", Cpu::current() as usize);
+    println!(
+        "Starting display_task() on core {}",
+        Cpu::current() as usize
+    );
 
     static PREV: ConstStaticCell<Snapshot> = ConstStaticCell::new(Snapshot::EMPTY);
     static CUR: ConstStaticCell<Snapshot> = ConstStaticCell::new(Snapshot::EMPTY);
     let mut prev = PREV.take();
     let mut cur = CUR.take();
     static RENDERER: ConstStaticCell<Renderer> = ConstStaticCell::new(Renderer::EMPTY);
-    let mut show = Show::new(RENDERER.take(), FBType::PROFILE, esp_hal::rng::Rng::new().random());
+    let mut show = Show::new(
+        RENDERER.take(),
+        FBType::PROFILE,
+        esp_hal::rng::Rng::new().random(),
+    );
     println!("look: {:?}", show.look());
     control::publish(show.look());
     let mut since = Instant::now();
+    let mut level = 0;
 
     loop {
+        let settings = control::settings();
+        let now_ms = Instant::now().as_millis();
+        // Frozen: the last frame stays up, drawn anew only to dim it. The
+        // simulation waits for its buffer meanwhile.
+        if settings.frozen && settings.level(now_ms) == level {
+            Timer::after_millis(10).await;
+            continue;
+        }
+        level = settings.level(now_ms);
         // Polled, not awaited: the simulation runs on the other core.
         if let Some(new) = fresh.try_take() {
             recycle.signal(prev);
@@ -44,9 +61,11 @@ pub(crate) async fn display_task(
             since = Instant::now();
         }
         let t = (since.elapsed().as_micros() * 256 / step_period_us()).min(256) as u32;
-        show.control(control::controls());
         let t0 = Instant::now();
-        if let Some(look) = show.frame(prev, cur, t, t0.as_millis(), &NetAudio, fb) {
+        show.control(settings.controls(now_ms));
+        // The OE window dims, so every bit plane's levels stay usable.
+        fb.set_brightness(level);
+        if let Some(look) = show.frame(prev, cur, t, now_ms, &NetAudio, fb) {
             println!("look: {:?}", look);
             control::publish(look);
         }

@@ -4,7 +4,7 @@
 //! the centre. Bass speeds the stream up to `1 + BASS_TRAIL` times; a beat
 //! makes trails last up to `1 + BEAT_TRAIL` times longer while it echoes.
 
-use super::grid::{fold, CENTRE};
+use super::grid::{CENTRE, fold};
 use super::{Px, Q};
 
 const TRAIL_ZOOM: f32 = 0.25;
@@ -23,7 +23,12 @@ pub(super) struct Trails {
 }
 
 impl Trails {
-    pub(super) const EMPTY: Self = Self { last: [Px::BLACK; Q * Q], last_ms: 0, zoom: 0.0, fade: 0 };
+    pub(super) const EMPTY: Self = Self {
+        last: [Px::BLACK; Q * Q],
+        last_ms: 0,
+        zoom: 0.0,
+        fade: 0,
+    };
 
     /// Sets up a frame at `strength` (0..=1), with the smoothed `bass` and
     /// the beat's `echo` (1 on the beat, easing to 0).
@@ -53,7 +58,11 @@ impl Trails {
             let bottom = f(&p01) as u32 * (256 - tx) as u32 + f(&p11) as u32 * tx as u32;
             ((((top * (256 - ty) as u32 + bottom * ty as u32) >> 16) * fade) >> 8) as u8
         };
-        Px { r: px.r.max(ch(|p| p.r)), g: px.g.max(ch(|p| p.g)), b: px.b.max(ch(|p| p.b)) }
+        Px {
+            r: px.r.max(ch(|p| p.r)),
+            g: px.g.max(ch(|p| p.g)),
+            b: px.b.max(ch(|p| p.b)),
+        }
     }
 
     /// Keeps `frame` as the last frame (and hands back the old buffer to

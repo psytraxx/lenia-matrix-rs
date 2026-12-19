@@ -7,11 +7,11 @@
 - Core 1 renders psychedelic HSV colour (time, density, distance from the centre, growth), blending between steps, gamma and temporal dithering.
 - Effects (swirl, radial warp, feedback trails, swish spin blur, red/cyan anaglyph double vision, tunnel, six-fold kaleidoscope, beat chase, neon outlines, slit-scan) take turns in random combinations of none, one or two, every 30 s, morphing over 2 s.
 - Sparkle: twinkling stars on the creatures, bursting on beats (comet streaks with trails), switched on or off at random every 15 s over whatever else runs.
-- Palettes (natural, binary, thermal, duotone, posterize, complement, blacklight) colour the finished picture, a new one every 20 s, fading over 2 s.
+- Palettes (natural, binary, thermal, duotone, posterize, complement, blacklight, circuit) colour the finished picture, a new one every 20 s, fading over 2 s.
 - Symbols (om, lotus, eye, hamsa, dragon head, galaxy vortex; some from photos) surface every 30 s for 6 s: inside the symbol the brightness flips, so it glows in a vivid colour opposite the scene's hue and the creatures cut through it.
 - With live audio from a WLED AudioSync sender (e.g. wled-audio-server-rs; WiFi credentials in `wifi.env`, see `wifi.env.example`), loudness, bass and beats drive the brightness, colours and effects.
 - Without its home network (credentials in `wifi.env`, see `wifi.env.example`) in range, the board opens its own open WiFi network `lenia` at 192.168.4.1 and hands out addresses, so a phone or laptop can join and stream AudioSync to port 11988. Android asks whether to stay on a network without internet: say yes. After 2 minutes with nobody on it, the board looks for the home network again.
-- On either network the board is `lenia.local` (mDNS, also registered with the router as `lenia`). http://lenia.local/ is a control page: pin the effects, palette, sparkle or symbol, or leave each on Auto, and switch the reaction to audio on or off. Below the controls it shows the serial log live (the last 8 KB kept).
+- On either network the board is `lenia.local` (mDNS, also registered with the router as `lenia`). http://lenia.local/ is the [control page](#control-page).
 - Hexagonal: the core (`src/life`) takes audio in and draws pixels out only through two ports (`src/life/ports.rs`). The device plugs in WiFi AudioSync and the HUB75 framebuffer; the desktop app plugs in the soundcard and a window.
 - A curator releases real creatures from Bert Chan's catalogue (Orbium, Kronium, Gyrorbium, …), in slow motion, and as soon as a world's growth settles releases the next species, several copies at once, into what is left of the last.
 
@@ -42,8 +42,8 @@ The last layer: the director picks a new one every 20 s, out of step with the ef
 | ![Natural](docs/media/palette-natural.gif) | ![Binary](docs/media/palette-binary.gif) | ![Thermal](docs/media/palette-thermal.gif) |
 | **Duotone** | **Posterize** | **Complement** |
 | ![Duotone](docs/media/palette-duotone.gif) | ![Posterize](docs/media/palette-posterize.gif) | ![Complement](docs/media/palette-complement.gif) |
-| **Blacklight** | | |
-| ![Blacklight](docs/media/palette-blacklight.gif) | | |
+| **Blacklight** | **Circuit** | |
+| ![Blacklight](docs/media/palette-blacklight.gif) | ![Circuit](docs/media/palette-circuit.gif) | |
 
 ## Symbols
 
@@ -56,6 +56,18 @@ A layer of its own, over everything else: every 30 s one surfaces (a different o
 | ![Dragon head](docs/media/symbol-dragonface.gif) | ![Vortex](docs/media/symbol-vortex.gif) | | |
 
 The masks in `src/life/symbols.rs` are generated (`python3 tools/symbols/gen_symbols.py > src/life/symbols.rs`, needs Pillow, numpy and the Noto fonts): from fonts, or from photos in `tools/symbols/photos/` turned into soft greyscale masks.
+
+## Control page
+
+http://lenia.local/, for a phone or a desktop browser. Whatever is set there holds until its Auto button hands it back to the show.
+
+- **Looks**: ready-made combinations of effects and palette. Save this look keeps the present one, in this browser only.
+- **Effects**: up to two at a time; a third takes the place of the one picked first. Sparkle goes on top of any. **Palette** and **Symbol**: pick one.
+- **Brightness**, and at the top **Music** (react to it, or run as in silence) and **Freeze**, which holds the picture still.
+- **Pads**, at the bottom: trails, kaleido, a symbol or blackout for as long as they are held.
+- **Console**: the serial log, live (the last 8 KB kept).
+
+The page uses a small HTTP API, described in `src/net/api.rs`. For example `curl -X POST 'http://lenia.local/set?effects=6,8&palette=7'`.
 
 ## Build and flash
 
@@ -86,6 +98,7 @@ The same show in a window, reacting to the soundcard. Needs `../wled-audio-serve
     cargo run --release -- combos    # the effect clips above
     cargo run --release -- palettes  # the palette clips above
     cargo run --release -- symbols   # the symbol clips above
+    cargo run --release -- page      # the control page's looks and pictures
 
 ## Credits
 

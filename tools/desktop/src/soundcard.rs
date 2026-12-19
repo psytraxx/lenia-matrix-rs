@@ -48,7 +48,10 @@ impl Soundcard {
                     };
                     counter = counter.wrapping_add(1);
                     let now = clock.elapsed().as_millis() as u64;
-                    shared.lock().unwrap().update(&packet.to_bytes(counter), now);
+                    shared
+                        .lock()
+                        .unwrap()
+                        .update(&packet.to_bytes(counter), now);
                 }
             }
         });

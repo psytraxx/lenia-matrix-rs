@@ -8,7 +8,7 @@
 //! in `BEAT_WAVE_MS` while it fades.
 
 use super::super::util::sin;
-use super::grid::{radii, CENTRE, RSTEPS};
+use super::grid::{CENTRE, RSTEPS, radii};
 use super::{N, Q, TAU};
 
 const LENS: f32 = 0.12;
@@ -38,7 +38,10 @@ pub(super) struct Warp {
 }
 
 impl Warp {
-    pub(super) const EMPTY: Self = Self { radius: [0; Q * Q], table: [(0.0, 0); RTABLE] };
+    pub(super) const EMPTY: Self = Self {
+        radius: [0; Q * Q],
+        table: [(0.0, 0); RTABLE],
+    };
 
     pub(super) fn start(&mut self) {
         radii(&mut self.radius, CENTRE);
@@ -50,13 +53,18 @@ impl Warp {
     /// the time since the last beat (`None` without audio).
     pub(super) fn prepare(&mut self, strength: f32, bass: f32, now_ms: u64, beat_age: Option<u64>) {
         let lens = strength
-            * (LENS * (1.0 + BASS_LENS * bass) * sin(TAU * (now_ms % LENS_MS) as f32 / LENS_MS as f32)
+            * (LENS
+                * (1.0 + BASS_LENS * bass)
+                * sin(TAU * (now_ms % LENS_MS) as f32 / LENS_MS as f32)
                 + BASS_ZOOM * bass);
         // The beat's shockwave: where its front is, and how deep it still is.
         let (front, push) = match beat_age {
             Some(age) if age < BEAT_WAVE_MS => {
                 let f = age as f32 / BEAT_WAVE_MS as f32;
-                (f * (REACH + BEAT_WAVE_WIDTH), strength * BEAT_PUSH * (1.0 - f))
+                (
+                    f * (REACH + BEAT_WAVE_WIDTH),
+                    strength * BEAT_PUSH * (1.0 - f),
+                )
             }
             _ => (0.0, 0.0),
         };
@@ -64,7 +72,8 @@ impl Warp {
         let phase = TAU * (now_ms % RIPPLE_MS) as f32 / RIPPLE_MS as f32;
         for (j, w) in self.table.iter_mut().enumerate().skip(1) {
             let r = j as f32 / RSTEPS;
-            let mut rs = r * (1.0 - lens) - strength * RIPPLE * sin(TAU * r / RIPPLE_LENGTH - phase);
+            let mut rs =
+                r * (1.0 - lens) - strength * RIPPLE * sin(TAU * r / RIPPLE_LENGTH - phase);
             let d = (r - front) / BEAT_WAVE_WIDTH;
             if d.abs() < 1.0 {
                 // Smooth bump: sampling nearer the centre pushes the

@@ -36,8 +36,10 @@ use super::canvas::Output;
 use super::effects::Mix;
 use super::ports::{Canvas, Profile};
 use super::{N, Q};
-use colour::{hsv, HUE, HUE_PERIOD_MS, HUE_PER_CELL, HUE_PER_DENSITY, HUE_PER_GROWTH, HUE_PER_SPECIES};
-use grid::{fold, CENTRE};
+use colour::{
+    HUE, HUE_PER_CELL, HUE_PER_DENSITY, HUE_PER_GROWTH, HUE_PER_SPECIES, HUE_PERIOD_MS, hsv,
+};
+use grid::{CENTRE, fold};
 use kaleido::Kaleido;
 use past::{Light, Past};
 use sparkle::Sparkle;
@@ -85,7 +87,11 @@ fn value(p: Px) -> u32 {
 #[inline(always)]
 fn lerp(a: Px, b: Px, t: u32) -> Px {
     let ch = |a: u8, b: u8| ((a as u32 * (256 - t) + b as u32 * t) >> 8) as u8;
-    Px { r: ch(a.r, b.r), g: ch(a.g, b.g), b: ch(a.b, b.b) }
+    Px {
+        r: ch(a.r, b.r),
+        g: ch(a.g, b.g),
+        b: ch(a.b, b.b),
+    }
 }
 
 /// What the renderer needs from one simulation step.
@@ -99,8 +105,11 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    pub const EMPTY: Snapshot =
-        Snapshot { a: [0; Q * Q], g: [0; Q * Q], hue: 0 };
+    pub const EMPTY: Snapshot = Snapshot {
+        a: [0; Q * Q],
+        g: [0; Q * Q],
+        hue: 0,
+    };
 }
 
 /// Density (0..=255) and growth of each quadrant cell, between steps.
@@ -181,7 +190,8 @@ impl Renderer {
                     self.beat_ms = now_ms;
                     self.beat_hue = (self.beat_hue + HUE_PER_BEAT) % HUE;
                 }
-                let flash = 256 - (now_ms.saturating_sub(self.beat_ms) * 256 / BEAT_MS).min(256) as u32;
+                let flash =
+                    256 - (now_ms.saturating_sub(self.beat_ms) * 256 / BEAT_MS).min(256) as u32;
                 let level = QUIET_GAIN + au.level as u32 * (LOUD_GAIN - QUIET_GAIN) / 255;
                 let gain = (level + (256 - level) * flash / 256).min(256);
                 (gain, HUE_PER_CELL + au.bass as i32 * HUE_PER_CELL / 255)
@@ -215,10 +225,19 @@ impl Renderer {
         for (i, f) in field.iter_mut().enumerate() {
             let (a0, a1) = (prev.a[i] as i32, cur.a[i] as i32);
             let (g0, g1) = (prev.g[i] as i32, cur.g[i] as i32);
-            *f = (((a0 + (a1 - a0) * t / 256) >> 8) as i16, (g0 + (g1 - g0) * t / 256) as i16);
+            *f = (
+                ((a0 + (a1 - a0) * t / 256) >> 8) as i16,
+                (g0 + (g1 - g0) * t / 256) as i16,
+            );
         }
         // The light of this frame, or of earlier ones further out.
-        self.past.pass(mix.slitscan, now_ms, (hue0, gain), &self.warp.radius, &mut field);
+        self.past.pass(
+            mix.slitscan,
+            now_ms,
+            (hue0, gain),
+            &self.warp.radius,
+            &mut field,
+        );
         let lights: [Light; RINGS] =
             core::array::from_fn(|r| self.past.light(mix.slitscan, r, (hue0, gain)));
         let cell = |i: usize| (field[i].0 as i32, field[i].1 as i32);
@@ -234,13 +253,16 @@ impl Renderer {
                 let radius = self.warp.radius[i];
                 let (hue, gain) = lights[(radius >> 2) as usize];
                 let (wx, wy) = self.swirl.at(x, y);
-                let (fx, fy, light) = self.tunnel.at(i, radius, c + (wx - c) * k, c + (wy - c) * k);
+                let (fx, fy, light) = self
+                    .tunnel
+                    .at(i, radius, c + (wx - c) * k, c + (wy - c) * k);
                 let sx = ((fx + N as f32) * 256.0) as i32;
                 let sy = ((fy + N as f32) * 256.0) as i32;
                 let (tx, ty) = (sx & 255, sy & 255);
                 let (x0, y0) = ((sx >> 8) - N as i32, (sy >> 8) - N as i32);
                 let (xa, xb, ya, yb) = (fold(x0), fold(x0 + 1), fold(y0) * Q, fold(y0 + 1) * Q);
-                let (c00, c10, c01, c11) = (cell(xa + ya), cell(xb + ya), cell(xa + yb), cell(xb + yb));
+                let (c00, c10, c01, c11) =
+                    (cell(xa + ya), cell(xb + ya), cell(xa + yb), cell(xb + yb));
                 let lerp2 = |v00: i32, v10: i32, v01: i32, v11: i32| {
                     let top = v00 * (256 - tx) + v10 * tx;
                     let bottom = v01 * (256 - tx) + v11 * tx;
@@ -257,7 +279,9 @@ impl Renderer {
                 self.next[i] = self.trails.apply(x, y, px);
             }
         }
-        swish::pass(mix.swish, self.bass, echo, now_ms, &self.next, |i, px| self.shown[i] = px);
+        swish::pass(mix.swish, self.bass, echo, now_ms, &self.next, |i, px| {
+            self.shown[i] = px
+        });
         neon::pass(mix.neon, echo, now_ms, &self.warp.radius, &mut self.shown);
         chase::pass(mix.chase, beat, age, hue0, &mut self.shown);
         for px in self.shown.iter_mut() {
@@ -265,22 +289,32 @@ impl Renderer {
         }
         let kaleido = Kaleido::new(mix.kaleido, self.bass, echo, now_ms);
         let symbol = Symbol::new(mix.glyph, mix.symbol, echo, now_ms, hue0);
-        anaglyph::pass(mix.anaglyph, self.bass, echo, now_ms, &self.shown, |x, y, left, right| {
-            // One colour per half, four mirrored pixels (each dithered at
-            // its own position).
-            let (mx, my) = (N - 1 - x, N - 1 - y);
-            let mut four = [(x, y, left), (mx, y, right), (x, my, left), (mx, my, right)];
-            if kaleido.strength > 0 {
-                let (a, b) = (kaleido.at(x, y, &self.shown), kaleido.at(mx, y, &self.shown));
-                for (p, star) in four.iter_mut().zip([a, b, b, a]) {
-                    p.2 = lerp(p.2, star, kaleido.strength);
+        anaglyph::pass(
+            mix.anaglyph,
+            self.bass,
+            echo,
+            now_ms,
+            &self.shown,
+            |x, y, left, right| {
+                // One colour per half, four mirrored pixels (each dithered at
+                // its own position).
+                let (mx, my) = (N - 1 - x, N - 1 - y);
+                let mut four = [(x, y, left), (mx, y, right), (x, my, left), (mx, my, right)];
+                if kaleido.strength > 0 {
+                    let (a, b) = (
+                        kaleido.at(x, y, &self.shown),
+                        kaleido.at(mx, y, &self.shown),
+                    );
+                    for (p, star) in four.iter_mut().zip([a, b, b, a]) {
+                        p.2 = lerp(p.2, star, kaleido.strength);
+                    }
                 }
-            }
-            for (px_x, px_y, px) in four {
-                let px = symbol.apply(px_x, px_y, px);
-                canvas.set(px_x as i32, px_y as i32, self.out.map(px_x, px_y, px));
-            }
-        });
+                for (px_x, px_y, px) in four {
+                    let px = symbol.apply(px_x, px_y, px);
+                    canvas.set(px_x as i32, px_y as i32, self.out.map(px_x, px_y, px));
+                }
+            },
+        );
         self.trails.keep(&mut self.next);
     }
 }

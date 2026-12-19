@@ -16,10 +16,23 @@ pub struct Screen {
 
 impl Screen {
     pub fn new(title: &str, side: usize) -> Self {
-        let mut window = Window::new(title, side, side, WindowOptions { resize: true, ..Default::default() })
-            .expect("cannot open a window");
+        let mut window = Window::new(
+            title,
+            side,
+            side,
+            WindowOptions {
+                resize: true,
+                ..Default::default()
+            },
+        )
+        .expect("cannot open a window");
         window.set_target_fps(60);
-        Self { window, layout: Vec::new(), pixels: Vec::new(), size: (0, 0) }
+        Self {
+            window,
+            layout: Vec::new(),
+            pixels: Vec::new(),
+            size: (0, 0),
+        }
     }
 }
 
@@ -39,7 +52,9 @@ impl Sink for Screen {
             self.size = (w, h);
         }
         leds.paint(&self.layout, &mut self.pixels);
-        self.window.update_with_buffer(&self.pixels, w, h).expect("cannot draw the window");
+        self.window
+            .update_with_buffer(&self.pixels, w, h)
+            .expect("cannot draw the window");
         self.window.is_open() && !self.window.is_key_down(Key::Escape)
     }
 }

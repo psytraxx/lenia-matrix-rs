@@ -74,7 +74,9 @@ fn reply(buf: &mut [u8], n: usize, address: Ipv4Addr) -> Option<usize> {
     let [t0, t1, t2, t3] = TTL.to_be_bytes();
     let answer = [0xc0, HEADER as u8, 0, 1, 0, 1, t0, t1, t2, t3, 0, 4];
     let len = end + answer.len() + 4;
-    buf.get_mut(end..end + answer.len())?.copy_from_slice(&answer);
-    buf.get_mut(end + answer.len()..len)?.copy_from_slice(&address.octets());
+    buf.get_mut(end..end + answer.len())?
+        .copy_from_slice(&answer);
+    buf.get_mut(end + answer.len()..len)?
+        .copy_from_slice(&address.octets());
     Some(len)
 }

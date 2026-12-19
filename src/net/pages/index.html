@@ -1,91 +1,257 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>lenia</title>
 <style>
-:root{--bg:#111;--fg:#ddd;--dim:#888;--accent:#c6f;--line:#333}
-html,body{height:100%}
-body{margin:0 auto;max-width:720px;padding:12px 14px;box-sizing:border-box;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif}
-header{display:flex;align-items:baseline;gap:12px}
-h1{font-size:22px;margin:4px 0 2px;letter-spacing:.05em}
-#off{color:#e55;display:none}
-h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:16px 0 8px;font-weight:600}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-button{font:inherit;color:var(--fg);background:#1d1d1d;border:1px solid var(--line);border-radius:18px;padding:7px 14px;cursor:pointer}
-button.now{border-color:var(--accent)}
-button.pin{background:var(--accent);border-color:var(--accent);color:#111;font-weight:600}
-.auto{color:var(--dim)}
-.auto.pin{color:#111}
-.hint{color:var(--dim);font-size:13px;margin:4px 0 0;text-transform:none;letter-spacing:0;font-weight:400}
-pre{flex:1;min-height:180px;overflow:auto;margin:6px 0 0;padding:8px;background:#0a0a0a;border:1px solid var(--line);border-radius:8px;color:#bbb;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}
+:root{color-scheme:dark;--bg:#111;--up:#1d1d1d;--line:#333;--fg:#e4e4e4;--dim:#999;--on:#c6f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0 auto;max-width:1100px;padding:12px 16px 120px;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px}
+h1{font-size:22px;margin:0}
+#status{color:var(--dim);font-size:14px}
+body.off #status{color:#f77}
+header .row{margin-left:auto;flex-wrap:nowrap}
+h2{font-size:16px;margin:0;font-weight:600}
+.head{display:flex;align-items:center;justify-content:space-between;margin:26px 0 10px}
+button{font:inherit;color:var(--fg);background:var(--up);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 14px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+button.on{background:var(--on);border-color:var(--on);color:#111;font-weight:600}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.note{color:var(--dim);font-size:14px;margin:8px 0 0}
+#looks,#palette{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}
+#looks div{position:relative;display:grid}
+#looks button{display:flex;flex-direction:column;align-items:center;padding:0 0 8px;overflow:hidden;font-size:14px;line-height:1.25}
+#looks button>*{display:block;width:100%;aspect-ratio:1;image-rendering:pixelated;margin-bottom:6px}
+#looks button.drop{position:absolute;top:4px;right:4px;width:32px;min-height:32px;padding:0;border-radius:16px;background:#111c;display:block}
+#looks #save{padding:8px;justify-content:center}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:0 36px}
+.slider{display:grid;grid-template-columns:92px 1fr 48px;align-items:center;gap:10px;min-height:44px}
+.slider output{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim);font-size:14px}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:28px;margin:0;border-radius:6px;cursor:pointer;touch-action:pan-y;background:linear-gradient(90deg,var(--on) var(--v),var(--up) var(--v))}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:6px;height:28px;background:#fff;border-radius:3px}
+input::-moz-range-thumb{width:6px;height:28px;border:0;background:#fff;border-radius:3px}
+#palette button{padding:0 0 6px;overflow:hidden;font-size:14px}
+#palette i{display:block;height:22px;margin-bottom:5px}
+#palette .on,#symbol .on{background:var(--up);color:var(--fg);box-shadow:0 0 0 2px var(--on)}
+#symbol{display:flex;gap:8px;flex-wrap:wrap}
+#symbol button{padding:0;width:60px;height:60px;overflow:hidden;font-size:14px}
+#symbol img{width:100%;display:block;image-rendering:pixelated}
+pre{height:260px;overflow:auto;margin:0;padding:8px;background:#0a0a0a;border:1px solid var(--line);border-radius:8px;color:#bbb;font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}
+#pads{position:fixed;inset:auto 0 0;background:#181818;border-top:1px solid var(--line);padding:10px 16px max(10px,env(safe-area-inset-bottom));z-index:3}
+#pads div{max-width:1068px;margin:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#pads button{min-height:62px;padding:0 4px;background:#262626;user-select:none;-webkit-user-select:none;touch-action:none}
+#pads button.on{background:#fff;border-color:#fff}
 </style></head>
 <body>
-<header><h1>lenia</h1><span id="off">offline</span></header>
-<p class="hint">Auto lets the show choose; a choice holds until Auto again. The ring marks what's on now.</p>
-<div id="groups"></div>
-<h2>Console <span class="hint">(newest first)</span></h2>
+<header><h1>lenia</h1><span id="status">connecting</span><div class="row"><button id="audio">Music</button><button id="freeze">Freeze</button></div></header>
+<div class="head"><h2>Looks</h2></div>
+<div id="looks"></div>
+<p class="note">A look holds until Auto. Saved looks stay in this browser.</p>
+<div class="two">
+  <section><div class="head"><h2>Effects</h2><button id="effects-auto">Auto</button></div><div id="effects" class="row"></div></section>
+  <section>
+    <div class="head"><h2>Palette</h2><button id="palette-auto">Auto</button></div><div id="palette"></div>
+    <div class="head"><h2>Symbol</h2><button id="symbol-auto">Auto</button></div><div id="symbol"></div>
+    <div class="head"><h2>Master</h2></div><label class="slider">Brightness<input id="brightness" type="range" min="0" max="100"><output></output></label>
+  </section>
+</div>
+<div class="head"><h2>Console</h2><span class="note">newest first</span></div>
 <pre id="log"></pre>
+<nav id="pads"><div></div></nav>
 <script>
-const GROUPS = [['effects', 'Effects'], ['palette', 'Palette'], ['sparkle', 'Sparkle'], ['symbol', 'Symbol'], ['audio', 'Audio']];
-// Groups that are on or off by your choice alone: no Auto.
-const NO_AUTO = ['audio'];
-const groups = document.getElementById('groups'), log = document.getElementById('log');
-const off = document.getElementById('off');
-let state = null, from = 0;
+const $ = (id) => document.getElementById(id);
+const el = (tag, props, ...inside) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...inside);
+  return e;
+};
+// A button that is lit while `lit()` says so.
+const button = (inside, onclick, lit) => el('button', { onclick, lit }, ...inside);
+const SWATCHES = {
+  Natural: '#f33,#ff3,#3f5,#3cf,#93f',
+  Binary: '#000 50%,#fff 50%',
+  Thermal: '#00a,#be00a0,#f70,#ffc',
+  Duotone: '#100018,#6400b4,#00ffdc',
+  Posterize: '#f00 25%,#ff0 25% 50%,#0f0 50% 75%,#00f 75%',
+  Complement: '#0cc,#00c,#c0a,#c30,#6c0',
+  Blacklight: '#2a0060 20%,#19ff0c 20% 40%,#ff7300 40% 60%,#ff0c8c 60% 80%,#00e6ff 80%',
+  Circuit: '#00cdeb 50%,#ff8700 50%',
+};
+const swatch = (gradient, palette) => el('i', { style: `background:${gradient}${SWATCHES[palette] || '#888,#eee'})` });
+const NAMES = { DragonFace: 'Dragon' };
+const PADS = [['trails', 'Trails'], ['kaleido', 'Kaleido'], ['symbol', 'Symbol'], ['blackout', 'Blackout']];
+let options = null, state = null;
 
-function build(options) {
-  const all = {
-    effects: options.effects.map((n, i) => [String(i), n]),
-    palette: options.palettes.map((n, i) => [String(i), n]),
-    sparkle: [['on', 'On'], ['off', 'Off']],
-    audio: [['on', 'On'], ['off', 'Off']],
-    symbol: [['none', 'None']].concat(options.symbols.map((n, i) => [String(i), n])),
-  };
-  for (const [key, title] of GROUPS) {
-    const h = document.createElement('h2');
-    h.textContent = title;
-    const row = document.createElement('div');
-    row.className = 'chips';
-    const auto = NO_AUTO.includes(key) ? [] : [['auto', 'Auto']];
-    for (const [value, name] of auto.concat(all[key])) {
-      const b = document.createElement('button');
-      b.textContent = name;
-      b.dataset.key = key;
-      b.dataset.value = value;
-      if (value === 'auto') b.className = 'auto';
-      b.onclick = () => set(key + '=' + value);
-      row.appendChild(b);
-    }
-    groups.append(h, row);
+// ---- Talking to the board
+
+// Sends the changes in `queue` in turn, one request at a time; one that
+// doesn't get through is tried again. What comes of it arrives as an event.
+async function send(queue, pause) {
+  if (queue.busy) return;
+  queue.busy = true;
+  for (let tries = 1; queue.length; tries++) {
+    const query = Object.entries(queue[0]).map(([k, v]) => k + '=' + v).join('&');
+    const sent = await fetch('/set?' + query, { method: 'POST' }).catch(() => null);
+    if (sent || tries === 5) {
+      queue.shift();
+      tries = 0;
+    } else await new Promise((r) => setTimeout(r, pause));
   }
+  queue.busy = false;
+}
+
+// What is set while a request is under way goes with the next one, the
+// latest value of each.
+const sets = [];
+function set(changes) {
+  if (sets.length > 1) Object.assign(sets[1], changes);
+  else sets.push(changes);
+  send(sets, 300);
+}
+
+// ---- Brightness
+
+// While the slider is being moved, the board's echo lags behind.
+let moved = 0;
+function showBrightness(v) {
+  const input = $('brightness');
+  input.value = v;
+  input.style.setProperty('--v', v + '%');
+  input.nextElementSibling.textContent = v + '%';
+}
+$('brightness').oninput = (e) => {
+  moved = performance.now();
+  showBrightness(e.target.value);
+  set({ brightness: e.target.value });
+  setTimeout(render, 900);
+};
+
+// ---- Looks: the built-in ones and those saved here.
+
+let saved = [];
+try {
+  saved = (JSON.parse(localStorage.getItem('looks')) || []).filter((l) => Array.isArray(l.fx));
+} catch (e) {}
+
+// The effects that are on, by name.
+const effectsOn = () => state.effects.now.map((i) => options.effects[i]).concat(state.sparkle.now ? 'Sparkle' : []);
+const paletteOn = () => options.palettes[state.palette.now];
+// Whether `look` is what is on, by choice.
+const isOn = (look) => !state.effects.auto && String([...look.fx].sort()) === String(effectsOn().sort()) && paletteOn() === look.palette;
+
+function setEffects(names) {
+  const indices = names.map((name) => options.effects.indexOf(name)).filter((i) => i >= 0);
+  return { effects: indices.join(',') || 'none', sparkle: names.includes('Sparkle') ? 'on' : 'off' };
+}
+
+function takeLook(look) {
+  const palette = options.palettes.indexOf(look.palette);
+  set({ ...setEffects(look.fx), palette: palette < 0 ? 'auto' : palette });
+}
+
+function keep(looks) {
+  saved = looks;
+  try {
+    localStorage.setItem('looks', JSON.stringify(saved));
+  } catch (e) {}
+  buildLooks();
+  render();
+}
+
+function saveLook() {
+  const fx = effectsOn();
+  keep([...saved, { name: fx.join(' + ') || 'Plain', fx, palette: paletteOn() }]);
+}
+
+function buildLooks() {
+  const tile = (picture, look, ...more) =>
+    el('div', {}, button([picture, look.name], () => takeLook(look), () => isOn(look)), ...more);
+  const drop = (look) =>
+    el('button', { className: 'drop', ariaLabel: 'Delete ' + look.name, onclick: () => keep(saved.filter((l) => l !== look)) }, '×');
+  $('looks').replaceChildren(
+    ...LOOKS.map((look) => tile(el('img', { src: look.img, alt: '' }), look)),
+    ...saved.map((look) => tile(swatch('radial-gradient(', look.palette), look, drop(look))),
+    el('button', { id: 'save', onclick: saveLook }, 'Save this look'),
+  );
+}
+
+// ---- Pads: on while held. The board lets go by itself if it stops hearing
+// about a held one, so that is sent every second.
+
+const held = new Set(), holds = [];
+function hold() {
+  holds.push({ hold: [...held].join(',') || 'none' });
+  send(holds, 100);
+}
+setInterval(() => held.size && !holds.busy && hold(), 1000);
+
+for (const [key, name] of PADS) {
+  const b = button([name]);
+  const press = (down) => {
+    if (held.has(key) === down) return;
+    if (down) held.add(key);
+    else held.delete(key);
+    b.classList.toggle('on', down);
+    hold();
+  };
+  b.onpointerdown = (e) => {
+    b.setPointerCapture(e.pointerId);
+    press(true);
+  };
+  b.onpointerup = b.onpointercancel = b.onblur = b.onkeyup = () => press(false);
+  b.oncontextmenu = (e) => e.preventDefault();
+  b.onkeydown = (e) => (e.key === ' ' || e.key === 'Enter') && press(true);
+  $('pads').firstElementChild.append(b);
+}
+
+// ---- The page
+
+function build() {
+  // A tap pins the effects as they are but for this one. The board runs two
+  // at most: a third takes the place of the one picked first.
+  const toggle = (name) => {
+    const now = effectsOn();
+    const { effects, sparkle } = setEffects(now.includes(name) ? now.filter((e) => e !== name) : now.concat(name));
+    set(name === 'Sparkle' ? { sparkle } : { effects });
+  };
+  $('effects').append(...options.effects.concat('Sparkle').map((name) => button([name], () => toggle(name), () => effectsOn().includes(name))));
+
+  const choice = (key, i, ...inside) => button(inside, () => set({ [key]: i }), () => state[key].now === i);
+  $('palette').append(...options.palettes.map((name, i) => choice('palette', i, swatch('linear-gradient(90deg,', name), name)));
+  $('symbol').append(
+    button(['None'], () => set({ symbol: 'none' }), () => state.symbol.now === null && !state.symbol.auto),
+    ...options.symbols.map((name, i) => choice('symbol', i, el('img', { src: SYMBOLS[name], alt: NAMES[name] || name }))),
+  );
+
+  const wire = (id, onclick, lit) => Object.assign($(id), { onclick, lit });
+  wire('effects-auto', () => set({ effects: 'auto', sparkle: 'auto' }), () => state.effects.auto && state.sparkle.auto);
+  wire('palette-auto', () => set({ palette: 'auto' }), () => state.palette.auto);
+  wire('symbol-auto', () => set({ symbol: 'auto' }), () => state.symbol.auto);
+  wire('audio', () => set({ audio: state.audio.on ? 'off' : 'on' }), () => state.audio.on);
+  wire('freeze', () => set({ freeze: state.frozen ? 'off' : 'on' }), () => state.frozen);
+  buildLooks();
+}
+
+function status(offline) {
+  document.body.classList.toggle('off', offline);
+  const music = !state?.audio.on ? 'music off' : state.audio.live ? 'music on' : 'no music';
+  $('status').textContent = offline ? 'offline' : `${music}, ${state.fps} fps`;
 }
 
 function render() {
-  for (const b of groups.querySelectorAll('button')) {
-    const s = state[b.dataset.key];
-    b.classList.toggle('pin', s.pin === b.dataset.value);
-    b.classList.toggle('now', s.now === b.dataset.value);
-  }
+  if (!state) return;
+  for (const b of document.querySelectorAll('button')) if (b.lit) b.classList.toggle('on', b.lit());
+  if (performance.now() - moved > 800) showBrightness(state.brightness);
 }
 
+// The console, newest line first.
+let from = 0;
 function append(data, next) {
-  let text = '';
-  if (from && data.from > from) text += '--- skipped ---\n';
-  if (data.from < from) text += '--- board restarted ---\n';
-  text += data.log;
+  const gap = from && data.from > from ? '--- skipped ---\n' : data.from < from ? '--- board restarted ---\n' : '';
+  const text = gap + data.log;
   from = next;
   if (!text) return;
-  // Newest first, right under the controls.
-  const lines = text.split('\n');
-  if (lines[lines.length - 1] === '') lines.pop();
-  log.textContent = (lines.reverse().join('\n') + '\n' + log.textContent).slice(0, 200000);
-}
-
-async function set(query) {
-  try {
-    const r = await fetch('/set?' + query, { method: 'POST' });
-    state = await r.json();
-    render();
-  } catch (e) {}
+  const lines = text.replace(/\n$/, '').split('\n').reverse().join('\n');
+  $('log').textContent = (lines + '\n' + $('log').textContent).slice(0, 200000);
 }
 
 // The board pushes the state when it changes and new console output; the
@@ -94,21 +260,26 @@ function listen() {
   const events = new EventSource('/events');
   events.addEventListener('state', (e) => {
     state = JSON.parse(e.data);
-    off.style.display = 'none';
     render();
+    status(false);
   });
   events.addEventListener('log', (e) => append(JSON.parse(e.data), Number(e.lastEventId)));
-  events.onerror = () => (off.style.display = 'inline');
+  events.onerror = () => status(true);
 }
+
+const load = (src) => new Promise((onload, onerror) => document.head.append(el('script', { src, onload, onerror })));
 
 async function start() {
   try {
-    build(await (await fetch('/options')).json());
-    listen();
+    if (typeof LOOKS === 'undefined') await load('/looks.js');
+    options = await (await fetch('/options')).json();
   } catch (e) {
-    off.style.display = 'inline';
+    status(true);
     setTimeout(start, 2000);
+    return;
   }
+  build();
+  listen();
 }
 start();
 </script>

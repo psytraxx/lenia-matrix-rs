@@ -31,7 +31,8 @@ pub(super) fn pass(
     mut put: impl FnMut(usize, usize, Px, Px),
 ) {
     let swing = sin(TAU * (now_ms % SPLIT_MS) as f32 / SPLIT_MS as f32);
-    let split = strength * (SPLIT * (1.0 + BASS_SPLIT * bass) * swing + BEAT_SPLIT * echo * swing.signum());
+    let split =
+        strength * (SPLIT * (1.0 + BASS_SPLIT * bass) * swing + BEAT_SPLIT * echo * swing.signum());
     let shift = (split * 256.0) as i32;
     for y in 0..Q {
         for x in 0..Q {

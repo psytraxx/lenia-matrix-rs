@@ -38,6 +38,8 @@ const TICK: Duration = Duration::from_millis(200);
 const KEEPALIVE: Duration = Duration::from_secs(15);
 
 const PAGE: &str = include_str!("pages/index.html");
+/// The looks the page offers, and its pictures (generated).
+const LOOKS: &str = include_str!("pages/looks.js");
 
 /// Answers one connection at a time; [`SOCKETS`] of these run per network.
 /// `portal`: the address everything unknown is redirected to (on the
@@ -87,23 +89,31 @@ async fn answer(
     if path == "/" {
         send(socket, b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n").await?;
         send(socket, PAGE.as_bytes()).await
+    } else if path == "/looks.js" {
+        send(
+            socket,
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nConnection: close\r\n\r\n",
+        )
+        .await?;
+        send(socket, LOOKS.as_bytes()).await
     } else if path == "/options" {
         json(socket, chunk, |t| api::options(t)).await
     } else if path == "/events" {
-        let from = header(request, "Last-Event-ID").and_then(|f| f.parse().ok()).unwrap_or(0);
+        let from = header(request, "Last-Event-ID")
+            .and_then(|f| f.parse().ok())
+            .unwrap_or(0);
         events(socket, chunk, from).await
     } else if let Some(query) = path.strip_prefix("/set?") {
         if method != b"POST" {
             send(socket, b"HTTP/1.1 405 Method Not Allowed\r\nAllow: POST\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
         } else if api::set(query).is_none() {
-            send(socket, b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
-        } else {
-            json(socket, chunk, |t| {
-                t.write_str("{")?;
-                api::state(t)?;
-                t.write_str("}")
-            })
+            send(
+                socket,
+                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
             .await
+        } else {
+            json(socket, chunk, |t| api::state(t)).await
         }
     } else if let Some(address) = portal {
         let mut head = [0u8; 128];
@@ -115,7 +125,11 @@ async fn answer(
         );
         send(socket, text.bytes()).await
     } else {
-        send(socket, b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await
+        send(
+            socket,
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await
     }
 }
 
@@ -129,16 +143,20 @@ fn header<'a>(request: &'a [u8], name: &str) -> Option<&'a str> {
 
 /// The event stream, until the client goes: the state whenever it changes,
 /// the console output from offset `from` (or the oldest kept) on.
-async fn events(socket: &mut TcpSocket<'_>, chunk: &mut [u8], mut from: u64) -> Result<(), embassy_net::tcp::Error> {
+async fn events(
+    socket: &mut TcpSocket<'_>,
+    chunk: &mut [u8],
+    mut from: u64,
+) -> Result<(), embassy_net::tcp::Error> {
     send(socket, b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").await?;
     let mut sent_state = None;
     let mut sent_at = Instant::now();
     loop {
         let mut text = Text::new(chunk);
         let state = text
-            .write_str("event: state\ndata: {")
+            .write_str("event: state\ndata: ")
             .and_then(|_| api::state(&mut text))
-            .and_then(|_| text.write_str("}\n\n"));
+            .and_then(|_| text.write_str("\n\n"));
         let hash = fnv(text.bytes());
         if state.is_ok() && sent_state != Some(hash) {
             send(socket, text.bytes()).await?;
@@ -150,7 +168,11 @@ async fn events(socket: &mut TcpSocket<'_>, chunk: &mut [u8], mut from: u64) -> 
         if at < end {
             let mut head = [0u8; 80];
             let mut text = Text::new(&mut head);
-            let _ = write!(text, "event: log\nid: {}\ndata: {{\"from\":{},\"log\":\"", end, at);
+            let _ = write!(
+                text,
+                "event: log\nid: {}\ndata: {{\"from\":{},\"log\":\"",
+                end, at
+            );
             send(socket, text.bytes()).await?;
             while at < end {
                 let (raw, escaped) = chunk.split_at_mut(RAW);
@@ -178,7 +200,9 @@ async fn events(socket: &mut TcpSocket<'_>, chunk: &mut [u8], mut from: u64) -> 
 
 /// FNV-1a: tells whether the state changed since it was last sent.
 fn fnv(bytes: &[u8]) -> u32 {
-    bytes.iter().fold(0x811c_9dc5, |h, &b| (h ^ b as u32).wrapping_mul(0x0100_0193))
+    bytes.iter().fold(0x811c_9dc5, |h, &b| {
+        (h ^ b as u32).wrapping_mul(0x0100_0193)
+    })
 }
 
 /// Writes `raw` into `out` as the inside of a JSON string; returns how many
@@ -187,7 +211,14 @@ fn escape(raw: &[u8], out: &mut [u8]) -> usize {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut n = 0;
     for &b in raw {
-        let unicode = [b'\\', b'u', b'0', b'0', HEX[(b >> 4) as usize], HEX[(b & 15) as usize]];
+        let unicode = [
+            b'\\',
+            b'u',
+            b'0',
+            b'0',
+            HEX[(b >> 4) as usize],
+            HEX[(b & 15) as usize],
+        ];
         let e: &[u8] = match b {
             b'"' => b"\\\"",
             b'\\' => b"\\\\",
@@ -222,7 +253,11 @@ async fn json(
 ) -> Result<(), embassy_net::tcp::Error> {
     let mut body = Text::new(buf);
     if write(&mut body).is_err() {
-        return send(socket, b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+        return send(
+            socket,
+            b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
+        .await;
     }
     let mut head = [0u8; 160];
     let mut header = Text::new(&mut head);
@@ -257,7 +292,10 @@ impl<'a> Text<'a> {
 impl core::fmt::Write for Text<'_> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
         let end = self.len + s.len();
-        self.buf.get_mut(self.len..end).ok_or(core::fmt::Error)?.copy_from_slice(s.as_bytes());
+        self.buf
+            .get_mut(self.len..end)
+            .ok_or(core::fmt::Error)?
+            .copy_from_slice(s.as_bytes());
         self.len = end;
         Ok(())
     }

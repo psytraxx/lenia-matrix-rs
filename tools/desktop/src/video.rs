@@ -34,9 +34,26 @@ impl Video {
     /// source `monitor`.
     pub fn start(secs: u64, out: &str, monitor: &str) -> Self {
         let mut encoder = Command::new("ffmpeg")
-            .args(["-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0"])
-            .args(["-s", &format!("{SIDE}x{SIDE}"), "-r", &FPS.to_string(), "-i", "-"])
-            .args(["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"])
+            .args([
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "bgr0",
+            ])
+            .args([
+                "-s",
+                &format!("{SIDE}x{SIDE}"),
+                "-r",
+                &FPS.to_string(),
+                "-i",
+                "-",
+            ])
+            .args([
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+            ])
             .arg(format!("{out}.video.mp4"))
             .stdin(Stdio::piped())
             .spawn()
@@ -65,14 +82,30 @@ impl Video {
 
     /// Waits for both recordings and muxes them into the output.
     pub fn finish(self) {
-        let Video { out, mut encoder, frames_in, mut recorder, late, .. } = self;
+        let Video {
+            out,
+            mut encoder,
+            frames_in,
+            mut recorder,
+            late,
+            ..
+        } = self;
         drop(frames_in);
         encoder.wait().expect("ffmpeg failed");
         recorder.wait().expect("ffmpeg failed");
         let (video, audio) = (format!("{out}.video.mp4"), format!("{out}.audio.wav"));
         let ok = Command::new("ffmpeg")
             .args(["-loglevel", "error", "-y", "-i", &video, "-i", &audio])
-            .args(["-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-shortest", &out])
+            .args([
+                "-c:v",
+                "copy",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "256k",
+                "-shortest",
+                &out,
+            ])
             .status()
             .is_ok_and(|s| s.success());
         if ok {
@@ -101,8 +134,11 @@ impl Sink for Video {
     fn show(&mut self, leds: &Leds) -> bool {
         leds.paint(&self.layout, &mut self.pixels);
         self.bytes.clear();
-        self.bytes.extend(self.pixels.iter().flat_map(|p| p.to_le_bytes()));
-        self.frames_in.write_all(&self.bytes).expect("ffmpeg stopped");
+        self.bytes
+            .extend(self.pixels.iter().flat_map(|p| p.to_le_bytes()));
+        self.frames_in
+            .write_all(&self.bytes)
+            .expect("ffmpeg stopped");
         self.frame += 1;
         self.frame < self.frames
     }

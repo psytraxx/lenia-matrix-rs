@@ -37,7 +37,11 @@ impl Sparkle {
                 }
                 _ => 0,
             };
-        Self { strength: (256.0 * strength) as u32, rate, now_ms }
+        Self {
+            strength: (256.0 * strength) as u32,
+            rate,
+            now_ms,
+        }
     }
 
     /// Cell (`x`, `y`)'s twinkle on its own clock, brightness 0..=255.
@@ -62,7 +66,12 @@ impl Sparkle {
         if self.strength == 0 {
             return px;
         }
-        let (l, r, u, dn) = (fold(x as i32 - 1), fold(x as i32 + 1), fold(y as i32 - 1), fold(y as i32 + 1));
+        let (l, r, u, dn) = (
+            fold(x as i32 - 1),
+            fold(x as i32 + 1),
+            fold(y as i32 - 1),
+            fold(y as i32 + 1),
+        );
         let arms = self
             .twinkle(field, l, y)
             .max(self.twinkle(field, r, y))
@@ -70,6 +79,10 @@ impl Sparkle {
             .max(self.twinkle(field, x, dn));
         let b = self.twinkle(field, x, y).max(arms / SPARKLE_ARM);
         let w = ((b * self.strength) >> 8) as u8;
-        Px { r: px.r.max(w), g: px.g.max(w), b: px.b.max(w) }
+        Px {
+            r: px.r.max(w),
+            g: px.g.max(w),
+            b: px.b.max(w),
+        }
     }
 }

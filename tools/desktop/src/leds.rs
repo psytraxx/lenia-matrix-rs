@@ -18,7 +18,9 @@ pub struct Leds {
 
 impl Leds {
     pub fn new() -> Self {
-        Self { colors: vec![0; N * N + 1] }
+        Self {
+            colors: vec![0; N * N + 1],
+        }
     }
 
     /// Fills a surface laid out by [`layout`].
@@ -31,7 +33,10 @@ impl Leds {
 
 impl Canvas for Leds {
     /// Monitors apply their own gamma and show 8 bits.
-    const PROFILE: Profile = Profile { gamma: 1.0, planes: 8 };
+    const PROFILE: Profile = Profile {
+        gamma: 1.0,
+        planes: 8,
+    };
 
     fn set(&mut self, x: i32, y: i32, c: Rgb888) {
         if (0..N as i32).contains(&x) && (0..N as i32).contains(&y) {
@@ -45,7 +50,10 @@ impl Canvas for Leds {
 /// panel centred, as large as fits.
 pub fn layout(w: usize, h: usize) -> Vec<u16> {
     let pitch = w.min(h) as f32 / N as f32;
-    let (x0, y0) = ((w as f32 - pitch * N as f32) / 2.0, (h as f32 - pitch * N as f32) / 2.0);
+    let (x0, y0) = (
+        (w as f32 - pitch * N as f32) / 2.0,
+        (h as f32 - pitch * N as f32) / 2.0,
+    );
     let r2 = (DOT * pitch / 2.0).powi(2);
     (0..w * h)
         .map(|i| {

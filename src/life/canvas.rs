@@ -35,7 +35,12 @@ pub struct Output {
 }
 
 impl Output {
-    pub const EMPTY: Self = Self { lut: [0; 256], shift: 0, max: 0, rot: 0 };
+    pub const EMPTY: Self = Self {
+        lut: [0; 256],
+        shift: 0,
+        max: 0,
+        rot: 0,
+    };
 
     pub fn start(&mut self, Profile { gamma, planes }: Profile) {
         let planes = planes.clamp(1, 8);
@@ -65,7 +70,11 @@ impl Output {
     #[inline(always)]
     fn level(&self, v: u8, thr: u32) -> u8 {
         let l = self.lut[v as usize] as u32;
-        let t = if l < DITHER_FROM_STEPS << self.shift { 1 << (self.shift - 1) } else { thr };
+        let t = if l < DITHER_FROM_STEPS << self.shift {
+            1 << (self.shift - 1)
+        } else {
+            thr
+        };
         (((l + t) >> self.shift) << (self.shift - FX)).min(self.max) as u8
     }
 
@@ -75,6 +84,10 @@ impl Output {
     pub fn map(&self, x: usize, y: usize, p: Px) -> Rgb888 {
         let b = (BAYER[y & 3][x & 3] as u32 + self.rot) & 15;
         let thr = ((2 * b + 1) << self.shift) >> 5;
-        Rgb888::new(self.level(p.r, thr), self.level(p.g, thr), self.level(p.b, thr))
+        Rgb888::new(
+            self.level(p.r, thr),
+            self.level(p.g, thr),
+            self.level(p.b, thr),
+        )
     }
 }

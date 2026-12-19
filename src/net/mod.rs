@@ -18,9 +18,10 @@ use core::cell::Cell;
 use core::fmt::Write;
 use core::net::Ipv4Addr;
 
-use embassy_executor::Spawner;
+use crate::console::println;
 use edge_dhcp::server::{Server, ServerOptions};
 use edge_dhcp::{Options, Packet};
+use embassy_executor::Spawner;
 use embassy_net::udp::{PacketMetadata, UdpSocket};
 use embassy_net::{
     Config, DhcpConfig, Ipv4Address, Ipv4Cidr, Runner, Stack, StackResources, StaticConfigV4,
@@ -28,7 +29,6 @@ use embassy_net::{
 use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use esp_hal::peripherals::WIFI;
-use crate::console::println;
 use esp_radio::wifi::{
     self, AuthenticationMethodConfig, ControllerConfig, Interface, WifiController,
     ap::{AccessPointConfig, EventInfo},
@@ -49,7 +49,7 @@ impl AudioIn for NetAudio {
     /// None while the web page has audio switched off: both cores then run
     /// as in silence.
     fn audio(&self, now_ms: u64) -> Option<Audio> {
-        if !crate::control::audio() {
+        if !crate::control::settings().audio {
             return None;
         }
         live(now_ms)

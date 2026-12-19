@@ -16,8 +16,8 @@ use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal}
 use embassy_time::{Duration, Instant, Ticker, Timer};
 use esp_backtrace as _;
 use esp_hal::{
-    clock::CpuClock,
-    gpio::Pin, interrupt::Priority, rng::Rng, system::Cpu, time::Rate, timer::timg::TimerGroup,
+    clock::CpuClock, gpio::Pin, interrupt::Priority, rng::Rng, system::Cpu, time::Rate,
+    timer::timg::TimerGroup,
 };
 use esp_hub75::framebuffer::{bitplane::plain::frame::DmaFrameBuffer, compute_rows};
 use esp_rtos::embassy::InterruptExecutor;
@@ -51,9 +51,6 @@ const NROWS: usize = compute_rows(ROWS);
 /// LCD_CAM can only divide 160 MHz, so the next steps are 22.86, 26.67 and
 /// 32 MHz: worth a try for 7 planes if the panel takes it without ghosting.
 pub(crate) const PIXEL_CLOCK: Rate = Rate::from_mhz(20);
-/// Panel brightness, 0 = dark, 255 = full, applied as the OE (on-time)
-/// window so every bit plane's levels stay usable.
-const BRIGHTNESS: u8 = 255;
 
 type FBType = DmaFrameBuffer<NROWS, COLS, PLANES>;
 type FrameBufferExchange = Signal<CriticalSectionRawMutex, &'static mut FBType>;
@@ -113,11 +110,19 @@ async fn sim_task(
             }
             Timer::after_micros(200).await;
         };
+        // The picture was frozen: go on from here, don't catch up.
+        if t0.elapsed() > Duration::from_millis(200) {
+            ticker.reset();
+        }
 
         if world.species() != last_species {
             last_species = world.species();
             let s = &life::species::SPECIES[last_species];
-            println!("species: {} ({})", s.code, life::world::creature(s.code).name);
+            println!(
+                "species: {} ({})",
+                s.code,
+                life::world::creature(s.code).name
+            );
         }
         if last_report.elapsed() >= Duration::from_secs(10) {
             println!(
@@ -176,9 +181,6 @@ async fn main(spawner: Spawner) {
     static FB0: ConstStaticCell<FBType> = ConstStaticCell::new(FBType::new());
     static FB1: ConstStaticCell<FBType> = ConstStaticCell::new(FBType::new());
     let (fb0, fb1) = (FB0.take(), FB1.take());
-    // Drawing leaves the OE window in place, so setting it once is enough.
-    fb0.set_brightness(BRIGHTNESS);
-    fb1.set_brightness(BRIGHTNESS);
 
     let hub75_peripherals = Hub75Peripherals {
         lcd_cam: peripherals.LCD_CAM,
@@ -220,14 +222,14 @@ async fn main(spawner: Spawner) {
     use esp_hal::system::Stack;
     const DISPLAY_STACK_SIZE: usize = 16384;
     let app_core_stack = mk_static!(Stack<DISPLAY_STACK_SIZE>, Stack::new());
-    esp_rtos::start_second_core(
-        peripherals.CPU_CTRL,
-        app_core_stack,
-        cpu1_fnctn,
-    );
+    esp_rtos::start_second_core(peripherals.CPU_CTRL, app_core_stack, cpu1_fnctn);
 
     // Core 0: the simulation, and WiFi with the audio receiver.
     spawner.spawn(sim_task(world, SNAP.take(), &FRESH, &RECYCLE).unwrap());
     let rng = Rng::new();
-    net::start(peripherals.WIFI, (rng.random() as u64) << 32 | rng.random() as u64, spawner);
+    net::start(
+        peripherals.WIFI,
+        (rng.random() as u64) << 32 | rng.random() as u64,
+        spawner,
+    );
 }

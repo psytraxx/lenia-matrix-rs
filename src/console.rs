@@ -15,8 +15,10 @@ const SIZE: usize = 8192;
 const LINE: usize = 256;
 
 /// The recent output, written by both cores.
-static RING: Mutex<CriticalSectionRawMutex, RefCell<Ring>> =
-    Mutex::new(RefCell::new(Ring { buf: [0; SIZE], written: 0 }));
+static RING: Mutex<CriticalSectionRawMutex, RefCell<Ring>> = Mutex::new(RefCell::new(Ring {
+    buf: [0; SIZE],
+    written: 0,
+}));
 
 struct Ring {
     buf: [u8; SIZE],
@@ -44,7 +46,11 @@ impl Ring {
 pub(crate) fn span(from: u64) -> (u64, u64) {
     RING.lock(|ring| {
         let ring = ring.borrow();
-        let start = if from < ring.oldest() || from > ring.written { ring.oldest() } else { from };
+        let start = if from < ring.oldest() || from > ring.written {
+            ring.oldest()
+        } else {
+            from
+        };
         (start, ring.written)
     })
 }
@@ -83,7 +89,10 @@ impl Write for Line {
 
 /// Writes one line to the serial port and the ring. Use [`println!`].
 pub(crate) fn line(args: fmt::Arguments) {
-    let mut line = Line { buf: [0; LINE], len: 0 };
+    let mut line = Line {
+        buf: [0; LINE],
+        len: 0,
+    };
     let _ = line.write_fmt(args);
     line.buf[line.len] = b'\n';
     let bytes = &line.buf[..=line.len];
