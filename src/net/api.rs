@@ -24,8 +24,12 @@ use crate::life::effects::{Active, EFFECTS, HOLD_KALEIDO, HOLD_SYMBOL, HOLD_TRAI
 use crate::life::palette::PALETTES;
 use crate::life::symbols::SYMBOLS;
 
-const HOLDS: [(&str, u8); 4] =
-    [("trails", HOLD_TRAILS), ("kaleido", HOLD_KALEIDO), ("symbol", HOLD_SYMBOL), ("blackout", HOLD_BLACKOUT)];
+const HOLDS: [(&str, u8); 4] = [
+    ("trails", HOLD_TRAILS),
+    ("kaleido", HOLD_KALEIDO),
+    ("symbol", HOLD_SYMBOL),
+    ("blackout", HOLD_BLACKOUT),
+];
 
 /// The names of every choice, in index order.
 pub(super) fn options(out: &mut impl Write) -> fmt::Result {
@@ -43,18 +47,28 @@ pub(super) fn options(out: &mut impl Write) -> fmt::Result {
 pub(super) fn state(out: &mut impl Write) -> fmt::Result {
     let s = control::settings();
     let look = control::look().ok_or(fmt::Error)?;
-    let symbol = look.symbol.and_then(|s| SYMBOLS.iter().position(|(n, _)| *n == s));
+    let symbol = look
+        .symbol
+        .and_then(|s| SYMBOLS.iter().position(|(n, _)| *n == s));
     write!(
         out,
         "{{\"effects\":{{\"auto\":{},\"now\":{}}},\"sparkle\":{{\"auto\":{},\"now\":{}}},\
          \"palette\":{{\"auto\":{},\"now\":{}}},\"symbol\":{{\"auto\":{},\"now\":{}}},\
          \"audio\":{{\"on\":{},\"live\":{}}},\"brightness\":{},\"frozen\":{},\"fps\":{}}}",
         s.controls.effects.is_none(),
-        list(look.effects.iter().filter_map(|on| EFFECTS.iter().position(|&e| e == on)), ""),
+        list(
+            look.effects
+                .iter()
+                .filter_map(|on| EFFECTS.iter().position(|&e| e == on)),
+            ""
+        ),
         s.controls.sparkle.is_none(),
         look.sparkle,
         s.controls.palette.is_none(),
-        PALETTES.iter().position(|&p| p == look.palette).ok_or(fmt::Error)?,
+        PALETTES
+            .iter()
+            .position(|&p| p == look.palette)
+            .ok_or(fmt::Error)?,
         s.controls.symbol.is_none(),
         fmt::from_fn(|f| match symbol {
             Some(i) => write!(f, "{i}"),
@@ -83,7 +97,13 @@ fn apply(s: &mut Settings, query: &str, now_ms: u64) -> Option<()> {
             "sparkle" => c.sparkle = auto(value, on_off)?,
             "palette" => c.palette = auto(value, |v| index(v, PALETTES.len()))?,
             "symbol" => {
-                c.symbol = auto(value, |v| if v == "none" { Some(None) } else { index(v, SYMBOLS.len()).map(Some) })?
+                c.symbol = auto(value, |v| {
+                    if v == "none" {
+                        Some(None)
+                    } else {
+                        index(v, SYMBOLS.len()).map(Some)
+                    }
+                })?
             }
             "hold" => {
                 c.hold = hold(value)?;
@@ -100,7 +120,11 @@ fn apply(s: &mut Settings, query: &str, now_ms: u64) -> Option<()> {
 
 /// `None` inside for `auto`, or what `parse` makes of it.
 fn auto<T>(value: &str, parse: impl FnOnce(&str) -> Option<T>) -> Option<Option<T>> {
-    if value == "auto" { Some(None) } else { parse(value).map(Some) }
+    if value == "auto" {
+        Some(None)
+    } else {
+        parse(value).map(Some)
+    }
 }
 
 fn index(value: &str, n: usize) -> Option<usize> {
@@ -119,14 +143,18 @@ fn active(value: &str) -> Option<Active> {
     if value == "none" {
         return Some(Active::default());
     }
-    value.split(',').try_fold(Active::default(), |on, i| Some(on.with(EFFECTS[index(i, EFFECTS.len())?])))
+    value.split(',').try_fold(Active::default(), |on, i| {
+        Some(on.with(EFFECTS[index(i, EFFECTS.len())?]))
+    })
 }
 
 fn hold(value: &str) -> Option<u8> {
     if value == "none" {
         return Some(0);
     }
-    value.split(',').try_fold(0, |bits, name| Some(bits | HOLDS.iter().find(|h| h.0 == name)?.1))
+    value.split(',').try_fold(0, |bits, name| {
+        Some(bits | HOLDS.iter().find(|h| h.0 == name)?.1)
+    })
 }
 
 /// `items` as a JSON array, each between `quote`s.

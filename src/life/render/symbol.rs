@@ -10,7 +10,7 @@
 
 use super::super::symbols::{Mask, SYMBOLS};
 use super::super::util::sin;
-use super::colour::{hsv, HUE};
+use super::colour::{HUE, hsv};
 use super::{Px, TAU};
 
 const FILL: f32 = 0.85;
@@ -63,6 +63,10 @@ impl Symbol {
         }
         let dark = ((255 - px.r.max(px.g).max(px.b) as u32) * self.fill) >> 8;
         let ch = |c: u8, t: u8| ((c as u32 * (255 - a) + t as u32 * dark / 255 * a) / 255) as u8;
-        Px { r: ch(px.r, self.colour.r), g: ch(px.g, self.colour.g), b: ch(px.b, self.colour.b) }
+        Px {
+            r: ch(px.r, self.colour.r),
+            g: ch(px.g, self.colour.g),
+            b: ch(px.b, self.colour.b),
+        }
     }
 }

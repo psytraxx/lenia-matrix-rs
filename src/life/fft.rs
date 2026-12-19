@@ -28,13 +28,19 @@ pub struct Fft {
 impl Fft {
     /// Uninitialized tables; call [`Self::init`] before use. `const` so the
     /// owner can live in a static without being built on a task stack.
-    pub const EMPTY: Fft = Fft { tw: [C::ZERO; N / 2], rev: [0; N] };
+    pub const EMPTY: Fft = Fft {
+        tw: [C::ZERO; N / 2],
+        rev: [0; N],
+    };
 
     pub fn init(&mut self) {
         for (k, w) in self.tw.iter_mut().enumerate() {
             // f64 for exact twiddles; this runs once.
             let a = -core::f64::consts::TAU * k as f64 / N as f64;
-            *w = C { re: libm::cos(a) as f32, im: libm::sin(a) as f32 };
+            *w = C {
+                re: libm::cos(a) as f32,
+                im: libm::sin(a) as f32,
+            };
         }
         for (i, r) in self.rev.iter_mut().enumerate() {
             *r = ((i as u32).reverse_bits() >> (32 - LOG2N)) as u8;
@@ -64,8 +70,14 @@ impl Fft {
                     let b = x[start + k + half];
                     let br = b.re * wr - b.im * wi;
                     let bi = b.re * wi + b.im * wr;
-                    x[start + k] = C { re: a.re + br, im: a.im + bi };
-                    x[start + k + half] = C { re: a.re - br, im: a.im - bi };
+                    x[start + k] = C {
+                        re: a.re + br,
+                        im: a.im + bi,
+                    };
+                    x[start + k + half] = C {
+                        re: a.re - br,
+                        im: a.im - bi,
+                    };
                 }
             }
             half *= 2;

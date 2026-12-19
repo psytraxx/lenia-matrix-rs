@@ -32,5 +32,9 @@ pub(super) fn hsv(h: i32, s: u32, v: u32) -> Px {
         4 => (t, p, v),
         _ => (v, p, q),
     };
-    Px { r: r as u8, g: g as u8, b: b as u8 }
+    Px {
+        r: r as u8,
+        g: g as u8,
+        b: b as u8,
+    }
 }

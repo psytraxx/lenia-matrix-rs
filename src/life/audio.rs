@@ -30,7 +30,13 @@ pub struct Audio {
 }
 
 impl Audio {
-    pub const SILENT: Audio = Audio { level: 0, bass: 0, beats: 0, peak: false, at_ms: 0 };
+    pub const SILENT: Audio = Audio {
+        level: 0,
+        bass: 0,
+        beats: 0,
+        peak: false,
+        at_ms: 0,
+    };
 
     /// Takes in one packet received at `now_ms`; ignores anything that is
     /// not an AudioSync v2 packet. Returns whether it was one.
@@ -39,7 +45,11 @@ impl Audio {
             return false;
         }
         let smth = f32::from_le_bytes([packet[12], packet[13], packet[14], packet[15]]);
-        self.level = if smth.is_finite() { smth.clamp(0.0, 255.0) as u8 } else { 0 };
+        self.level = if smth.is_finite() {
+            smth.clamp(0.0, 255.0) as u8
+        } else {
+            0
+        };
         let bins = &packet[18..34];
         self.bass = (bins[..4].iter().map(|&b| b as u32).sum::<u32>() / 4) as u8;
         let peak = packet[16] != 0;

@@ -5,7 +5,7 @@
 //! harder.
 
 use super::super::util::{cos, sin};
-use super::grid::{radii, RSTEPS};
+use super::grid::{RSTEPS, radii};
 use super::{Q, TAU};
 
 const SWIRL: f32 = 1.2;
@@ -26,7 +26,10 @@ pub(super) struct Swirl {
 }
 
 impl Swirl {
-    pub(super) const EMPTY: Self = Self { radius: [0; Q * Q], table: [(0.0, 0.0); QTABLE] };
+    pub(super) const EMPTY: Self = Self {
+        radius: [0; Q * Q],
+        table: [(0.0, 0.0); QTABLE],
+    };
 
     pub(super) fn start(&mut self) {
         radii(&mut self.radius, QCENTRE);

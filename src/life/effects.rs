@@ -97,7 +97,9 @@ pub struct Active([Option<Effect>; 2]);
 
 impl Active {
     fn of(effects: &[Effect]) -> Self {
-        effects.iter().fold(Self::default(), |active, &e| active.with(e))
+        effects
+            .iter()
+            .fold(Self::default(), |active, &e| active.with(e))
     }
 
     /// With `e` on too, in place of the first if there are two already.
@@ -163,7 +165,13 @@ pub const HOLD_SYMBOL: u8 = 4;
 
 impl Controls {
     /// Everything left to the director.
-    pub const AUTO: Controls = Controls { effects: None, palette: None, sparkle: None, symbol: None, hold: 0 };
+    pub const AUTO: Controls = Controls {
+        effects: None,
+        palette: None,
+        sparkle: None,
+        symbol: None,
+        hold: 0,
+    };
 }
 
 /// What the director has picked.
@@ -233,13 +241,21 @@ impl Director {
         let mut rng = Rng::new(seed);
         let combo = rng.range(0, COMBOS.len() as i32) as usize;
         let palette = rng.range(0, PALETTES.len() as i32) as usize;
-        let tint = Tint { from: PALETTES[palette], to: PALETTES[palette], t: 256 };
+        let tint = Tint {
+            from: PALETTES[palette],
+            to: PALETTES[palette],
+            t: 256,
+        };
         let sparkle = rng.next_u32() & 1 == 1;
         Self {
             rng,
             combo,
             effects: Active::of(COMBOS[combo]),
-            mix: Mix { tint, sparkle: if sparkle { 1.0 } else { 0.0 }, ..Mix::default() },
+            mix: Mix {
+                tint,
+                sparkle: if sparkle { 1.0 } else { 0.0 },
+                ..Mix::default()
+            },
             next_ms: 0,
             last_ms: 0,
             palette,
@@ -292,14 +308,21 @@ impl Director {
         }
         self.effects = controls.effects.unwrap_or(self.effects);
         let mut effects = self.effects;
-        for (bit, e) in [(HOLD_TRAILS, Effect::Trails), (HOLD_KALEIDO, Effect::Kaleido)] {
+        for (bit, e) in [
+            (HOLD_TRAILS, Effect::Trails),
+            (HOLD_KALEIDO, Effect::Kaleido),
+        ] {
             if hold & bit != 0 {
                 effects = effects.with(e);
             }
         }
         for e in EFFECTS {
             let on = effects.iter().any(|on| on == e);
-            fade(self.mix.get_mut(e), on, step(HOLD_TRAILS | HOLD_KALEIDO, pinned));
+            fade(
+                self.mix.get_mut(e),
+                on,
+                step(HOLD_TRAILS | HOLD_KALEIDO, pinned),
+            );
         }
 
         let pinned = controls.sparkle.is_some();
@@ -327,7 +350,11 @@ impl Director {
         if pressed & HOLD_SYMBOL != 0 && self.mix.symbol == 0.0 {
             self.mix.glyph = another(&mut self.rng, self.mix.glyph, SYMBOLS.len());
         }
-        fade(&mut self.mix.symbol, self.symbol || hold & HOLD_SYMBOL != 0, step(HOLD_SYMBOL, pinned));
+        fade(
+            &mut self.mix.symbol,
+            self.symbol || hold & HOLD_SYMBOL != 0,
+            step(HOLD_SYMBOL, pinned),
+        );
 
         let pinned = controls.palette.is_some();
         let mut palette = controls.palette.unwrap_or(self.palette);
@@ -338,7 +365,11 @@ impl Director {
         if palette != self.palette {
             // On from wherever the last fade got to.
             let from = if tint.t >= 128 { tint.to } else { tint.from };
-            *tint = Tint { from, to: PALETTES[palette], t: 0 };
+            *tint = Tint {
+                from,
+                to: PALETTES[palette],
+                t: 0,
+            };
             self.palette = palette;
             self.palette_since_ms = now_ms;
         }
@@ -367,7 +398,11 @@ fn another(rng: &mut Rng, i: usize, n: usize) -> usize {
 
 /// Moves strength `s` by `step` toward 1 (`on`) or 0.
 fn fade(s: &mut f32, on: bool, step: f32) {
-    *s = if on { (*s + step).min(1.0) } else { (*s - step).max(0.0) };
+    *s = if on {
+        (*s + step).min(1.0)
+    } else {
+        (*s - step).max(0.0)
+    };
 }
 
 #[cfg(test)]
@@ -376,7 +411,10 @@ mod tests {
 
     /// Runs `d` over `ms` in 20 ms frames; returns the last one's mix.
     fn run(d: &mut Director, ms: core::ops::RangeInclusive<u64>, controls: &Controls) -> Mix {
-        ms.step_by(20).map(|t| d.update(t, controls)).last().unwrap()
+        ms.step_by(20)
+            .map(|t| d.update(t, controls))
+            .last()
+            .unwrap()
     }
 
     #[test]
@@ -388,7 +426,14 @@ mod tests {
         for ms in [20..=2500, 2520..=SWITCH_MS + 3000] {
             let mut m = run(&mut d, ms, &Controls::AUTO);
             for e in EFFECTS {
-                assert_eq!(*m.get_mut(e), if COMBOS[d.combo].contains(&e) { 1.0 } else { 0.0 });
+                assert_eq!(
+                    *m.get_mut(e),
+                    if COMBOS[d.combo].contains(&e) {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                );
             }
         }
         assert_ne!(COMBOS[d.combo], first);
@@ -397,7 +442,10 @@ mod tests {
     #[test]
     fn sparkle_comes_and_goes() {
         let mut d = Director::new(3);
-        let seen: Vec<f32> = (20..=SPARKLE_MS * 20).step_by(20).map(|t| d.update(t, &Controls::AUTO).sparkle).collect();
+        let seen: Vec<f32> = (20..=SPARKLE_MS * 20)
+            .step_by(20)
+            .map(|t| d.update(t, &Controls::AUTO).sparkle)
+            .collect();
         assert!(seen.iter().all(|s| (0.0..=1.0).contains(s)));
         assert!(seen.contains(&0.0) && seen.contains(&1.0));
     }
@@ -405,14 +453,24 @@ mod tests {
     #[test]
     fn symbols_surface_and_change() {
         let mut d = Director::new(5);
-        let mixes: Vec<Mix> = (20..=SYMBOL_EVERY_MS * 5).step_by(20).map(|t| d.update(t, &Controls::AUTO)).collect();
+        let mixes: Vec<Mix> = (20..=SYMBOL_EVERY_MS * 5)
+            .step_by(20)
+            .map(|t| d.update(t, &Controls::AUTO))
+            .collect();
         assert!(mixes.iter().all(|m| (0.0..=1.0).contains(&m.symbol)));
-        let mut glyphs: Vec<usize> = mixes.iter().filter(|m| m.symbol == 1.0).map(|m| m.glyph).collect();
+        let mut glyphs: Vec<usize> = mixes
+            .iter()
+            .filter(|m| m.symbol == 1.0)
+            .map(|m| m.glyph)
+            .collect();
         let shown = glyphs.len() as u64 * 20;
         // Four full holds (the fifth starts at the very end), each a new symbol.
         glyphs.dedup();
         assert_eq!(glyphs.len(), 4);
-        assert!(shown.abs_diff(4 * (SYMBOL_HOLD_MS - 2000)) <= 100, "{shown}");
+        assert!(
+            shown.abs_diff(4 * (SYMBOL_HOLD_MS - 2000)) <= 100,
+            "{shown}"
+        );
     }
 
     #[test]
@@ -435,10 +493,20 @@ mod tests {
         assert_eq!((m.tint.to, m.tint.t), (PALETTES[2], 256));
         assert_eq!((m.sparkle, m.symbol, m.glyph), (1.0, 1.0, 3));
         // No symbol at all.
-        let none = Controls { symbol: Some(None), ..pins };
-        assert_eq!(run(&mut d, SWITCH_MS * 3..=SWITCH_MS * 6, &none).symbol, 0.0);
+        let none = Controls {
+            symbol: Some(None),
+            ..pins
+        };
+        assert_eq!(
+            run(&mut d, SWITCH_MS * 3..=SWITCH_MS * 6, &none).symbol,
+            0.0
+        );
         // Released: the director picks again.
-        run(&mut d, SWITCH_MS * 6..=SWITCH_MS * 7 + 1000, &Controls::AUTO);
+        run(
+            &mut d,
+            SWITCH_MS * 6..=SWITCH_MS * 7 + 1000,
+            &Controls::AUTO,
+        );
         assert_ne!(d.look().effects, effects);
     }
 
@@ -446,9 +514,20 @@ mod tests {
     fn holds_answer_at_once() {
         let mut d = Director::new(13);
         let two = Active::of(&[Effect::Swirl, Effect::Neon]);
-        let none = Controls { effects: Some(two), symbol: Some(None), ..Controls::AUTO };
-        let held = Controls { hold: HOLD_KALEIDO | HOLD_SYMBOL, ..none };
-        for (ms, controls, on) in [(20..=5000, none, 0.0), (5020..=5200, held, 1.0), (5220..=5400, none, 0.0)] {
+        let none = Controls {
+            effects: Some(two),
+            symbol: Some(None),
+            ..Controls::AUTO
+        };
+        let held = Controls {
+            hold: HOLD_KALEIDO | HOLD_SYMBOL,
+            ..none
+        };
+        for (ms, controls, on) in [
+            (20..=5000, none, 0.0),
+            (5020..=5200, held, 1.0),
+            (5220..=5400, none, 0.0),
+        ] {
             let m = run(&mut d, ms, &controls);
             assert_eq!((m.kaleido, m.symbol, m.trails), (on, on, 0.0));
             assert_eq!((m.swirl, m.neon), (1.0 - on, 1.0));
@@ -459,11 +538,27 @@ mod tests {
     fn palettes_cycle_and_fade() {
         let mut d = Director::new(7);
         let first = d.look().palette;
-        assert_eq!(d.update(20, &Controls::AUTO).tint, Tint { from: first, to: first, t: 256 });
+        assert_eq!(
+            d.update(20, &Controls::AUTO).tint,
+            Tint {
+                from: first,
+                to: first,
+                t: 256
+            }
+        );
         let mid = run(&mut d, 40..=PALETTE_MS + 1020, &Controls::AUTO).tint;
         assert_eq!((mid.from, mid.to), (first, d.look().palette));
         assert_ne!(mid.to, first);
         assert!(mid.t > 0 && mid.t < 256);
-        assert_eq!(run(&mut d, PALETTE_MS + 1040..=PALETTE_MS + 3020, &Controls::AUTO).tint.t, 256);
+        assert_eq!(
+            run(
+                &mut d,
+                PALETTE_MS + 1040..=PALETTE_MS + 3020,
+                &Controls::AUTO
+            )
+            .tint
+            .t,
+            256
+        );
     }
 }

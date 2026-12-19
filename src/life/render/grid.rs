@@ -1,9 +1,9 @@
 //! The quadrant grid: folding panel coordinates into the top-left quadrant,
 //! sampling a quadrant buffer anywhere on the panel, and distance tables.
 
+use super::super::util::sqrt;
 use super::Px;
 use super::{N, Q};
-use super::super::util::sqrt;
 
 /// The panel centre, in cells.
 pub(super) const CENTRE: f32 = (N as f32 - 1.0) / 2.0;

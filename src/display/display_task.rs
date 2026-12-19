@@ -1,7 +1,7 @@
+use crate::console::println;
 use embassy_executor::task;
 use embassy_time::{Instant, Timer};
 use esp_hal::system::Cpu;
-use crate::console::println;
 use static_cell::ConstStaticCell;
 
 use crate::control;
@@ -23,14 +23,21 @@ pub(crate) async fn display_task(
     fresh: &'static SnapshotExchange,
     recycle: &'static SnapshotExchange,
 ) {
-    println!("Starting display_task() on core {}", Cpu::current() as usize);
+    println!(
+        "Starting display_task() on core {}",
+        Cpu::current() as usize
+    );
 
     static PREV: ConstStaticCell<Snapshot> = ConstStaticCell::new(Snapshot::EMPTY);
     static CUR: ConstStaticCell<Snapshot> = ConstStaticCell::new(Snapshot::EMPTY);
     let mut prev = PREV.take();
     let mut cur = CUR.take();
     static RENDERER: ConstStaticCell<Renderer> = ConstStaticCell::new(Renderer::EMPTY);
-    let mut show = Show::new(RENDERER.take(), FBType::PROFILE, esp_hal::rng::Rng::new().random());
+    let mut show = Show::new(
+        RENDERER.take(),
+        FBType::PROFILE,
+        esp_hal::rng::Rng::new().random(),
+    );
     println!("look: {:?}", show.look());
     control::publish(show.look());
     let mut since = Instant::now();

@@ -22,7 +22,6 @@ pub struct Params {
     pub rings: u8,
 }
 
-
 /// Growth lookup table resolution (entries across `mu ± GLUT_SIGMAS·sigma`).
 const GLUT: usize = 1024;
 /// Beyond this many sigmas G is -1 to within 1e-5.
@@ -56,7 +55,11 @@ pub fn growth(u: f32, mu: f32, sigma: f32) -> f32 {
 
 /// Kernel shell: a smooth bump on 0..1, zero at both ends.
 fn bump(r: f32) -> f32 {
-    if r <= 0.0 || r >= 1.0 { 0.0 } else { exp(4.0 - 1.0 / (r * (1.0 - r))) }
+    if r <= 0.0 || r >= 1.0 {
+        0.0
+    } else {
+        exp(4.0 - 1.0 / (r * (1.0 - r)))
+    }
 }
 
 impl Lenia {
@@ -65,7 +68,14 @@ impl Lenia {
         k_hat: [0.0; N * N],
         work: [C::ZERO; N * N],
         fft: Fft::EMPTY,
-        p: Params { r: 1.0, t: 1.0, mu: 0.0, sigma: 1.0, beta: [1.0; 4], rings: 1 },
+        p: Params {
+            r: 1.0,
+            t: 1.0,
+            mu: 0.0,
+            sigma: 1.0,
+            beta: [1.0; 4],
+            rings: 1,
+        },
         speed: 1.0,
         glut: [0.0; GLUT + 1],
         glut_lo: 0.0,
@@ -87,8 +97,16 @@ impl Lenia {
         for y in 0..N {
             for x in 0..N {
                 // Signed torus offsets, so the kernel is centred on cell 0.
-                let dx = if x < N / 2 { x as f32 } else { x as f32 - N as f32 };
-                let dy = if y < N / 2 { y as f32 } else { y as f32 - N as f32 };
+                let dx = if x < N / 2 {
+                    x as f32
+                } else {
+                    x as f32 - N as f32
+                };
+                let dy = if y < N / 2 {
+                    y as f32
+                } else {
+                    y as f32 - N as f32
+                };
                 let d = sqrt(dx * dx + dy * dy) / p.r;
                 let k = if d < 1.0 {
                     let br = d * rings as f32;
@@ -140,15 +158,24 @@ impl Lenia {
         for p in (0..N).step_by(2) {
             let (r0, r1) = (p * N, (p + 1) * N);
             for (x, c) in line.iter_mut().enumerate() {
-                *c = C { re: self.a[r0 + x], im: self.a[r1 + x] };
+                *c = C {
+                    re: self.a[r0 + x],
+                    im: self.a[r1 + x],
+                };
             }
             self.fft.line(&mut line, false);
             for k in 0..=H {
                 let z = line[k];
                 let zc = line[(N - k) % N];
                 // (z + conj(zc)) / 2 and (z - conj(zc)) / 2i
-                w[r0 + k] = C { re: 0.5 * (z.re + zc.re), im: 0.5 * (z.im - zc.im) };
-                w[r1 + k] = C { re: 0.5 * (z.im + zc.im), im: 0.5 * (zc.re - z.re) };
+                w[r0 + k] = C {
+                    re: 0.5 * (z.re + zc.re),
+                    im: 0.5 * (z.im - zc.im),
+                };
+                w[r1 + k] = C {
+                    re: 0.5 * (z.im + zc.im),
+                    im: 0.5 * (zc.re - z.re),
+                };
             }
         }
 
@@ -183,10 +210,22 @@ impl Lenia {
                     (w[r0 + k], w[r1 + k])
                 } else {
                     let (x, y) = (w[r0 + N - k], w[r1 + N - k]);
-                    (C { re: x.re, im: -x.im }, C { re: y.re, im: -y.im })
+                    (
+                        C {
+                            re: x.re,
+                            im: -x.im,
+                        },
+                        C {
+                            re: y.re,
+                            im: -y.im,
+                        },
+                    )
                 };
                 // X + i·Y
-                line[k] = C { re: x.re - y.im, im: x.im + y.re };
+                line[k] = C {
+                    re: x.re - y.im,
+                    im: x.im + y.re,
+                };
             }
             self.fft.line(&mut line, true);
             for (r, u) in [(r0, false), (r1, true)] {
@@ -222,7 +261,10 @@ mod tests {
         f.init();
         let mut x = [C::ZERO; N];
         for (i, c) in x.iter_mut().enumerate() {
-            *c = C { re: (i as f32 * 0.37).sin(), im: (i as f32 * 0.11).cos() };
+            *c = C {
+                re: (i as f32 * 0.37).sin(),
+                im: (i as f32 * 0.11).cos(),
+            };
         }
         let orig = x;
         f.line(&mut x, false);
@@ -244,7 +286,14 @@ mod tests {
 
     #[test]
     fn convolution_matches_direct_sum() {
-        let p = Params { r: 6.0, t: 10.0, mu: 0.15, sigma: 0.015, beta: [1.0, 0.5, 0.0, 0.0], rings: 2 };
+        let p = Params {
+            r: 6.0,
+            t: 10.0,
+            mu: 0.15,
+            sigma: 0.015,
+            beta: [1.0, 0.5, 0.0, 0.0],
+            rings: 2,
+        };
         let mut l = Box::new(Lenia::EMPTY);
         l.configure(p);
         for (i, a) in l.a.iter_mut().enumerate() {
@@ -276,7 +325,11 @@ mod tests {
             }
             let d = u - p.mu;
             let g = 2.0 * (-d * d / (2.0 * p.sigma * p.sigma)).exp() - 1.0;
-            assert!((l.growth(y * N + x) - g).abs() < 2e-3, "({x},{y}) {} vs {g}", l.growth(y * N + x));
+            assert!(
+                (l.growth(y * N + x) - g).abs() < 2e-3,
+                "({x},{y}) {} vs {g}",
+                l.growth(y * N + x)
+            );
         }
     }
 }

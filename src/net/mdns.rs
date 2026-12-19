@@ -41,7 +41,9 @@ pub(super) async fn mdns_task(stack: Stack<'static>) {
     let mut reply = [0u8; 512];
     let mut announced = Ipv4Addr::UNSPECIFIED;
     loop {
-        let address = stack.config_v4().map_or(Ipv4Addr::UNSPECIFIED, |c| c.address.address());
+        let address = stack
+            .config_v4()
+            .map_or(Ipv4Addr::UNSPECIFIED, |c| c.address.address());
         let host = Host {
             hostname: HOSTNAME,
             ipv4: address,
@@ -61,7 +63,9 @@ pub(super) async fn mdns_task(stack: Stack<'static>) {
         let mut handler = HostAnswersMdnsHandler::new(ServiceAnswers::new(&host, &service));
 
         if address != announced && !address.is_unspecified() {
-            if let Ok(MdnsResponse::Reply { data, .. }) = handler.handle(MdnsRequest::None, &mut reply) {
+            if let Ok(MdnsResponse::Reply { data, .. }) =
+                handler.handle(MdnsRequest::None, &mut reply)
+            {
                 let _ = socket.send_to(data, (GROUP, PORT)).await;
                 println!("mdns: {}.local at {}", HOSTNAME, address);
             }
@@ -72,7 +76,11 @@ pub(super) async fn mdns_task(stack: Stack<'static>) {
             continue;
         };
         let legacy = meta.endpoint.port != PORT;
-        let query = MdnsRequest::Request { legacy, multicast: true, data: &request[..n] };
+        let query = MdnsRequest::Request {
+            legacy,
+            multicast: true,
+            data: &request[..n],
+        };
         let Ok(MdnsResponse::Reply { data, .. }) = handler.handle(query, &mut reply) else {
             continue;
         };

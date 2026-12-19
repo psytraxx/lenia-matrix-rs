@@ -12,10 +12,10 @@
 //! PulseAudio or PipeWire's Pulse server. Esc quits the window. Recording
 //! needs `ffmpeg`.
 
+mod leds;
 #[path = "../../../src/life/mod.rs"]
 #[allow(dead_code)]
 mod life;
-mod leds;
 mod screen;
 mod soundcard;
 mod video;
@@ -49,7 +49,10 @@ pub trait Sink {
 
 /// The Pulse source that hears the default output.
 fn playback_monitor() -> Option<String> {
-    let out = Command::new("pactl").arg("get-default-sink").output().ok()?;
+    let out = Command::new("pactl")
+        .arg("get-default-sink")
+        .output()
+        .ok()?;
     let sink = String::from_utf8(out.stdout).ok()?;
     let sink = sink.trim();
     (out.status.success() && !sink.is_empty()).then(|| format!("{sink}.monitor"))
@@ -91,7 +94,10 @@ fn main() {
 /// Steps the world in real time and draws a frame whenever `sink` wants
 /// one, until it has had enough.
 fn run(audio: &impl AudioIn, sink: &mut impl Sink, clock: Instant) {
-    let seed = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos() as u32;
+    let seed = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos() as u32;
     let mut leds = Leds::new();
     let mut renderer = Renderer::EMPTY;
     let mut show = Show::new(&mut renderer, Leds::PROFILE, seed);
@@ -139,7 +145,10 @@ fn run(audio: &impl AudioIn, sink: &mut impl Sink, clock: Instant) {
         if reported.elapsed() >= REPORT {
             reported = Instant::now();
             match audio.audio(now_ms) {
-                Some(a) => println!("audio: level {}, bass {}, {} beats", a.level, a.bass, a.beats),
+                Some(a) => println!(
+                    "audio: level {}, bass {}, {} beats",
+                    a.level, a.bass, a.beats
+                ),
                 None => println!("audio: none"),
             }
         }

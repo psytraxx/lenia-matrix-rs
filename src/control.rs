@@ -52,17 +52,28 @@ pub(crate) fn change(f: impl FnOnce(&mut Settings) -> Option<()>) -> Option<()> 
 
 impl Settings {
     fn hold(&self, now_ms: u64) -> u8 {
-        if now_ms.saturating_sub(self.held_ms) < HOLD_MS { self.controls.hold } else { 0 }
+        if now_ms.saturating_sub(self.held_ms) < HOLD_MS {
+            self.controls.hold
+        } else {
+            0
+        }
     }
 
     /// What the show takes.
     pub(crate) fn controls(&self, now_ms: u64) -> Controls {
-        Controls { hold: self.hold(now_ms) & !HOLD_BLACKOUT, ..self.controls }
+        Controls {
+            hold: self.hold(now_ms) & !HOLD_BLACKOUT,
+            ..self.controls
+        }
     }
 
     /// The panel's brightness, 0 = dark, 255 = full.
     pub(crate) fn level(&self, now_ms: u64) -> u8 {
-        if self.hold(now_ms) & HOLD_BLACKOUT != 0 { 0 } else { (self.brightness as u32 * 255 / 100) as u8 }
+        if self.hold(now_ms) & HOLD_BLACKOUT != 0 {
+            0
+        } else {
+            (self.brightness as u32 * 255 / 100) as u8
+        }
     }
 }
 

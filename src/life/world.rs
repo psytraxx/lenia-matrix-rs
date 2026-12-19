@@ -85,7 +85,9 @@ impl World {
     /// be built in place in a static.
     pub fn start(&mut self, seed: u32) {
         self.rng = Rng::new(seed);
-        let first = self.pinned.unwrap_or(self.rng.range(0, SPECIES.len() as i32) as usize);
+        let first = self
+            .pinned
+            .unwrap_or(self.rng.range(0, SPECIES.len() as i32) as usize);
         self.begin(first, 0.0);
     }
 
@@ -116,7 +118,10 @@ impl World {
     /// top-left quadrant; the mirrors make the other three.
     fn release(&mut self, c: &Creature) {
         let (sw, sh) = (c.w as usize, c.h as usize);
-        let (w, h) = ((sw as f32 * SCALE) as usize + 1, (sh as f32 * SCALE) as usize + 1);
+        let (w, h) = (
+            (sw as f32 * SCALE) as usize + 1,
+            (sh as f32 * SCALE) as usize + 1,
+        );
         let src = |x: i32, y: i32| -> f32 {
             if x < 0 || y < 0 || x >= sw as i32 || y >= sh as i32 {
                 0.0
@@ -125,7 +130,10 @@ impl World {
             }
         };
         let cell = |x: usize, y: usize| -> f32 {
-            let (fx, fy) = ((x as f32 + 0.5) / SCALE - 0.5, (y as f32 + 0.5) / SCALE - 0.5);
+            let (fx, fy) = (
+                (x as f32 + 0.5) / SCALE - 0.5,
+                (y as f32 + 0.5) / SCALE - 0.5,
+            );
             let (x0, y0) = (floor(fx), floor(fy));
             let (tx, ty) = (fx - x0, fy - y0);
             let (x0, y0) = (x0 as i32, y0 as i32);
@@ -146,7 +154,9 @@ impl World {
                 break;
             }
             mass += copy_mass;
-            let spot = |r: &mut Rng, size: usize| (r.range(0, Q as i32) + N as i32 - size as i32 / 2) as usize;
+            let spot = |r: &mut Rng, size: usize| {
+                (r.range(0, Q as i32) + N as i32 - size as i32 / 2) as usize
+            };
             let ox = spot(&mut self.rng, w);
             let oy = spot(&mut self.rng, h);
             let o = self.rng.next_u32();
@@ -273,5 +283,7 @@ impl World {
 
 /// Looks up a catalogue creature by code.
 pub fn creature(code: &str) -> &'static Creature {
-    ZOO.iter().find(|c| c.code == code).expect("unknown creature code")
+    ZOO.iter()
+        .find(|c| c.code == code)
+        .expect("unknown creature code")
 }

@@ -16,8 +16,8 @@ use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal}
 use embassy_time::{Duration, Instant, Ticker, Timer};
 use esp_backtrace as _;
 use esp_hal::{
-    clock::CpuClock,
-    gpio::Pin, interrupt::Priority, rng::Rng, system::Cpu, time::Rate, timer::timg::TimerGroup,
+    clock::CpuClock, gpio::Pin, interrupt::Priority, rng::Rng, system::Cpu, time::Rate,
+    timer::timg::TimerGroup,
 };
 use esp_hub75::framebuffer::{bitplane::plain::frame::DmaFrameBuffer, compute_rows};
 use esp_rtos::embassy::InterruptExecutor;
@@ -118,7 +118,11 @@ async fn sim_task(
         if world.species() != last_species {
             last_species = world.species();
             let s = &life::species::SPECIES[last_species];
-            println!("species: {} ({})", s.code, life::world::creature(s.code).name);
+            println!(
+                "species: {} ({})",
+                s.code,
+                life::world::creature(s.code).name
+            );
         }
         if last_report.elapsed() >= Duration::from_secs(10) {
             println!(
@@ -218,14 +222,14 @@ async fn main(spawner: Spawner) {
     use esp_hal::system::Stack;
     const DISPLAY_STACK_SIZE: usize = 16384;
     let app_core_stack = mk_static!(Stack<DISPLAY_STACK_SIZE>, Stack::new());
-    esp_rtos::start_second_core(
-        peripherals.CPU_CTRL,
-        app_core_stack,
-        cpu1_fnctn,
-    );
+    esp_rtos::start_second_core(peripherals.CPU_CTRL, app_core_stack, cpu1_fnctn);
 
     // Core 0: the simulation, and WiFi with the audio receiver.
     spawner.spawn(sim_task(world, SNAP.take(), &FRESH, &RECYCLE).unwrap());
     let rng = Rng::new();
-    net::start(peripherals.WIFI, (rng.random() as u64) << 32 | rng.random() as u64, spawner);
+    net::start(
+        peripherals.WIFI,
+        (rng.random() as u64) << 32 | rng.random() as u64,
+        spawner,
+    );
 }
